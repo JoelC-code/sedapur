@@ -81,7 +81,7 @@
                 @error('expires_at') <p class="mt-1.5 text-xs font-medium text-danger">{{ $message }}</p> @enderror
             </div>
             @if (! empty($fridges))
-                @php $selectedFridge = (string) old('fridge_id', $editing ? ($item['fridge_id'] ?? '') : (request('kulkas') ?? $fridges[0]['id'])); @endphp
+                @php $selectedFridge = (string) old('fridge_id', $editing ? ($item['fridge_id'] ?? '') : (request('kulkas') ?? session('last_fridge_id') ?? $fridges[0]['id'])); @endphp
                 <div>
                     <label class="label" for="fridge_id">Simpan di</label>
                     <select id="fridge_id" name="fridge_id" class="input">

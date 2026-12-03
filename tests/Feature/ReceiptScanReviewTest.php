@@ -1,8 +1,11 @@
 <?php
 
+use App\Jobs\ProcessReceiptScan;
 use App\Models\FridgeScan;
 use App\Models\ReceiptScan;
 use App\Services\FoodItemService;
+use App\Services\GeminiReceiptService;
+use App\Services\NutritionLookupService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\Http;
@@ -23,6 +26,7 @@ beforeEach(function () {
             ['fridge_capacity' => 50, 'food_items' => []],
         ]),
         'test.supabase.co/rest/v1/food_items*' => Http::response([['id' => 21]], 201),
+        'test.supabase.co/rest/v1/fridges*' => Http::response([['id' => 7, 'name' => 'Kulkas lt1'], ['id' => 8, 'name' => 'Kulkas lt2']]),
     ]);
 });
 
@@ -135,6 +139,38 @@ it('saves a checked food item to the household fridge as a scanned item', functi
         && $request['price'] === 6000
         && $request['input_source'] === 'scan_struk');
     Http::assertSentCount(2);
+});
+
+it('defaults the fridge picker to the last opened fridge and saves into it', function () {
+    $scan = completedScan();
+
+    $this->withSession(supabaseSession() + ['last_fridge_id' => 8])->get(route('scan.review', $scan))
+        ->assertOk()
+        ->assertSee('<option value="8" selected', false);
+
+    $this->withSession(supabaseSession())
+        ->post(route('scan.save', $scan), ['items' => [scannedFoodInput()], 'fridge_id' => '8'])
+        ->assertRedirect(route('fridge.index', ['kulkas' => 8]));
+
+    Http::assertSent(fn (Request $request) => $request->method() === 'POST'
+        && str_contains($request->url(), '/rest/v1/food_items')
+        && $request['fridge_id'] === 8);
+});
+
+it('fills a missing unit price from the line total and keeps only known categories', function () {
+    Http::fake(['storage.test/*' => Http::response('image-bytes')]);
+    $scan = ReceiptScan::create(['user_id' => '00000000-0000-4000-8000-00000000000a', 'household_id' => 1, 'status' => 'processing', 'image_path' => '1/struk.jpg']);
+    $gemini = Mockery::mock(GeminiReceiptService::class);
+    $gemini->shouldReceive('extract')->andReturn(['total' => 9000, 'items' => [
+        ['name' => 'Es Teh', 'quantity' => 2, 'unit' => null, 'unit_price' => null, 'total_price' => 9000, 'category' => 'minuman', 'is_food' => false],
+        ['name' => 'Bayam', 'quantity' => 1, 'unit' => 'ikat', 'unit_price' => 3000, 'total_price' => 3000, 'category' => 'sayur', 'is_food' => false],
+    ]]);
+
+    (new ProcessReceiptScan($scan->id, 'https://storage.test/struk.jpg'))->handle($gemini, Mockery::mock(NutritionLookupService::class));
+
+    $items = $scan->fresh()->result['items'];
+    expect($items[0])->toMatchArray(['unit_price' => 4500, 'total_price' => 9000, 'category' => 'lainnya', 'unit' => 'buah'])
+        ->and($items[1])->toMatchArray(['unit_price' => 3000, 'category' => 'sayur']);
 });
 
 it('never sends non-food or unchecked items', function () {

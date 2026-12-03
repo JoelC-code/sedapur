@@ -6,6 +6,7 @@ use App\Exceptions\SupabaseException;
 use App\Jobs\ProcessReceiptScan;
 use App\Models\ReceiptScan;
 use App\Services\FoodItemService;
+use App\Services\HouseholdService;
 use App\Services\SupabaseService;
 use App\Support\DemoData;
 use App\Support\ReceiptPriceNormalizer;
@@ -158,6 +159,11 @@ class ReceiptScanController extends Controller
             'units' => FoodItemService::UNITS,
             'categories' => DemoData::CATEGORIES,
             'shelfDays' => FoodItemService::SHELF_DAYS,
+            // Gagal memuat kulkas tidak boleh menggagalkan review; bahan tetap bisa disimpan tanpa kulkas.
+            'fridges' => rescue(fn () => app(HouseholdService::class)->fridges(
+                (string) SupabaseSession::accessToken(),
+                (int) SupabaseSession::household()['id'],
+            ), [], false),
         ]);
     }
 
@@ -196,6 +202,7 @@ class ReceiptScanController extends Controller
             'items.*.weight_grams' => ['nullable', 'numeric', 'gt:0', 'max:99999999'],
             'items.*.purchased_at' => ['nullable', 'date'],
             'items.*.expires_at' => ['nullable', 'date'],
+            'fridge_id' => ['nullable', 'integer', 'min:1'],
         ]);
 
         $accessToken = SupabaseSession::accessToken();
@@ -227,7 +234,7 @@ class ReceiptScanController extends Controller
             );
             $price = ReceiptPriceNormalizer::lineTotal($quantity, $unitPrice);
             $unit = $this->normalizeUnit((string) ($submitted['unit'] ?? $original['unit'] ?? 'buah'));
-            $category = (string) ($submitted['category'] ?? 'lainnya');
+            $category = (string) ($submitted['category'] ?? $original['category'] ?? 'lainnya');
             $category = array_key_exists($category, DemoData::CATEGORIES) ? $category : 'lainnya';
             $weight = is_numeric($submitted['weight_grams'] ?? null)
                 ? (float) $submitted['weight_grams']
@@ -259,6 +266,7 @@ class ReceiptScanController extends Controller
                 'purchased_at' => $purchasedAt,
                 'expires_at' => $expiresAt,
                 'input_source' => 'scan_struk',
+                'fridge_id' => isset($validated['fridge_id']) ? (int) $validated['fridge_id'] : null,
             ];
         }
 
@@ -269,7 +277,7 @@ class ReceiptScanController extends Controller
         }
 
         try {
-            $cap = app(FoodItemService::class)->capacitySummary($accessToken, $householdId, $sessionCap);
+            $cap = app(FoodItemService::class)->capacitySummary($accessToken, $householdId, $sessionCap, isset($validated['fridge_id']) ? (int) $validated['fridge_id'] : null);
         } catch (SupabaseException) {
             return back()->withErrors([
                 'items' => 'Kapasitas kulkas belum dapat diperiksa. Coba lagi sebentar.',
@@ -326,7 +334,7 @@ class ReceiptScanController extends Controller
         }
 
         // 'status' dibaca partials.status di halaman kulkas, jadi pesan sukses benar-benar tampil.
-        return redirect()->route('fridge.index')->with(
+        return redirect()->route('fridge.index', array_filter(['kulkas' => $validated['fridge_id'] ?? null]))->with(
             'status',
             $saved.' bahan berhasil disimpan ke kulkas.'
         );

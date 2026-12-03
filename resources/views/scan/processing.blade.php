@@ -8,7 +8,7 @@
             'icon' => 'camera',
             'analyzing' => 'Menganalisis isi kulkas...',
             'heading' => 'Mengenali Isi Kulkas',
-            'desc' => 'Gemini sedang mengenali bahan makanan dan menghitung jumlahnya dari foto, kemudian mencocokkan informasi gizinya.',
+            'desc' => 'AI mengenali bahan dan jumlahnya.',
             'step' => 'Mengenali bahan',
         ]
         : [
@@ -16,7 +16,7 @@
             'icon' => 'receipt-text',
             'analyzing' => 'Menganalisis struk...',
             'heading' => 'Membaca Struk',
-            'desc' => 'Gemini sedang mengambil nama item dan jumlah dari struk, kemudian mencocokkan informasi gizinya.',
+            'desc' => 'AI membaca item, jumlah dan harga.',
             'step' => 'Membaca item',
         ];
 @endphp

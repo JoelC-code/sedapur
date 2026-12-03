@@ -6,6 +6,7 @@ use App\Exceptions\SupabaseException;
 use App\Jobs\ProcessFridgeScan;
 use App\Models\FridgeScan;
 use App\Services\FoodItemService;
+use App\Services\HouseholdService;
 use App\Services\SupabaseService;
 use App\Support\DemoData;
 use App\Support\ReceiptPriceNormalizer;
@@ -149,6 +150,11 @@ class FridgeScanController extends Controller
             'units' => FoodItemService::UNITS,
             'categories' => DemoData::CATEGORIES,
             'shelfDays' => FoodItemService::SHELF_DAYS,
+            // Gagal memuat kulkas tidak boleh menggagalkan review; bahan tetap bisa disimpan tanpa kulkas.
+            'fridges' => rescue(fn () => app(HouseholdService::class)->fridges(
+                (string) SupabaseSession::accessToken(),
+                (int) SupabaseSession::household()['id'],
+            ), [], false),
         ]);
     }
 
@@ -176,6 +182,7 @@ class FridgeScanController extends Controller
             'items.*.weight_grams' => ['nullable', 'numeric', 'gt:0', 'max:99999999'],
             'items.*.purchased_at' => ['nullable', 'date'],
             'items.*.expires_at' => ['nullable', 'date'],
+            'fridge_id' => ['nullable', 'integer', 'min:1'],
         ]);
 
         $accessToken = SupabaseSession::accessToken();
@@ -236,6 +243,7 @@ class FridgeScanController extends Controller
                 'purchased_at' => $purchasedAt,
                 'expires_at' => $expiresAt,
                 'input_source' => 'scan_kulkas',
+                'fridge_id' => isset($validated['fridge_id']) ? (int) $validated['fridge_id'] : null,
             ];
         }
 
@@ -246,7 +254,7 @@ class FridgeScanController extends Controller
         }
 
         try {
-            $cap = app(FoodItemService::class)->capacitySummary($accessToken, $householdId, $sessionCap);
+            $cap = app(FoodItemService::class)->capacitySummary($accessToken, $householdId, $sessionCap, isset($validated['fridge_id']) ? (int) $validated['fridge_id'] : null);
         } catch (SupabaseException) {
             return back()->withErrors([
                 'items' => 'Kapasitas kulkas belum dapat diperiksa. Coba lagi sebentar.',
@@ -299,7 +307,7 @@ class FridgeScanController extends Controller
             return back()->withErrors(['items' => $detail])->withInput();
         }
 
-        return redirect()->route('fridge.index')->with(
+        return redirect()->route('fridge.index', array_filter(['kulkas' => $validated['fridge_id'] ?? null]))->with(
             'status',
             $saved.' bahan berhasil disimpan ke kulkas.'
         );

@@ -58,7 +58,7 @@ document.addEventListener('change', async (event) => {
         <div class="w-full max-w-xs rounded-3xl bg-white p-6 text-center shadow-lg">
             <span class="mx-auto block size-10 animate-spin rounded-full border-4 border-sand-dark border-t-brand" aria-hidden="true"></span>
             <p class="mt-4 font-bold">Memproses foto ${label}…</p>
-            <p class="mt-1 text-sm text-muted">Mengunggah lalu membaca isinya dengan AI. Biasanya 10–30 detik, jangan tutup halaman ini.</p>
+            <p class="mt-1 text-sm text-muted">±30 detik. Jangan tutup halaman.</p>
         </div>`;
     document.body.append(loading);
 

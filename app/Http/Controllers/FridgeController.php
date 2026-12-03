@@ -14,6 +14,7 @@ use App\Support\HouseholdMembers;
 use App\Support\SupabaseSession;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\View\View;
 
 /**
@@ -40,12 +41,12 @@ class FridgeController extends Controller
         try {
             $fridges = $households->fridges($token, $householdId);
             $fridgeId = in_array((int) $request->query('kulkas'), array_column($fridges, 'id'), true) ? (int) $request->query('kulkas') : null;
-            $isUnfilteredAvailable = $status === 'tersedia' && $kategori === null && $searchQuery === '' && $fridgeId === null;
+            $isUnfilteredAvailable = $status === 'tersedia' && $kategori === null && $searchQuery === '' && $fridges === [];
             $items = collect($this->foodItems->list($token, $householdId, $status, $kategori, $request->query('q'), $names, $fridgeId));
             $selected = $item ? $this->foodItems->find($token, $householdId, $item, $names) : null;
             $capSummary = $isUnfilteredAvailable
                 ? ['used' => $items->count(), 'capacity' => $sessionCap, 'remaining' => max(0, $sessionCap - $items->count())]
-                : $this->foodItems->capacitySummary($token, $householdId, $sessionCap);
+                : $this->foodItems->capacitySummary($token, $householdId, $sessionCap, $fridgeId);
         } catch (SupabaseException) {
             return view('fridge.index', [
                 'items' => collect(), 'status' => $status, 'kategori' => $kategori, 'selected' => null,
@@ -57,12 +58,25 @@ class FridgeController extends Controller
 
         abort_if($item && ! $selected, 404);
 
+        $perPage = 15;
+        $page = min(max(1, (int) $request->query('page', 1)), max(1, (int) ceil($items->count() / $perPage)));
+        $pageItems = new LengthAwarePaginator($items->forPage($page, $perPage)->values(), $items->count(), $perPage, $page, [
+            'path' => $request->url(),
+            'query' => $request->query(),
+        ]);
+
+        if ($item === null) {
+            // Default "Simpan di" saat review scan: kulkas yang terakhir dibuka.
+            $request->session()->put('last_fridge_id', $fridgeId);
+        }
+
         if ($selected) {
             $selected['gizi'] = $tkpi->searchNutrition($selected['nama']);
         }
 
         return view('fridge.index', [
             'items' => $items,
+            'pageItems' => $pageItems,
             'status' => $status,
             'kategori' => $kategori,
             'selected' => $selected,
@@ -87,7 +101,8 @@ class FridgeController extends Controller
         $sessionCap = (int) ($household['fridge_capacity'] ?? HouseholdService::DEFAULT_CAPACITY);
 
         try {
-            $cap = $this->foodItems->capacitySummary($token, $householdId, $sessionCap);
+            $fridgeId = $request->validated('fridge_id');
+            $cap = $this->foodItems->capacitySummary($token, $householdId, $sessionCap, $fridgeId === null ? null : (int) $fridgeId);
 
             if ($cap['remaining'] < 1) {
                 return back()->withInput()->with(
@@ -132,8 +147,10 @@ class FridgeController extends Controller
     {
         try {
             $updated = $this->foodItems->update((string) SupabaseSession::accessToken(), SupabaseSession::household()['id'], $item, $request->validated());
-        } catch (SupabaseException) {
-            return back()->withInput()->with('status', 'Perubahan belum bisa disimpan. Coba lagi sebentar.');
+        } catch (SupabaseException $e) {
+            return back()->withInput()->with('status', $e->errorCode === 'P0003'
+                ? 'Kulkas tujuan sudah penuh. Pilih kulkas lain.'
+                : 'Perubahan belum bisa disimpan. Coba lagi sebentar.');
         }
 
         abort_unless($updated, 404);

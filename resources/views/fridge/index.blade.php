@@ -22,7 +22,7 @@
             @endphp
             <div class="mb-4 rounded-2xl bg-sand px-4 py-3">
                 <div class="flex flex-wrap items-center justify-between gap-2 text-xs">
-                    <span class="font-bold text-ink">Kapasitas kulkas · Terpakai {{ $capacity['used'] }}/{{ $capacity['max'] }} bahan</span>
+                    <span class="font-bold text-ink">Kapasitas {{ $fridgeId ? collect($fridges)->firstWhere('id', $fridgeId)['name'] : ($fridges ? 'semua kulkas' : 'kulkas') }} · Terpakai {{ $capacity['used'] }}/{{ $capacity['max'] }} bahan</span>
                     @if ($capFull)
                         <span class="badge bg-danger-soft text-danger">Penuh · Masak atau keluarkan bahan dulu</span>
                     @elseif ($capWarn)
@@ -88,9 +88,10 @@
             @else
                 {{-- HP --}}
                 <div class="space-y-2 lg:hidden">
-                    @foreach ($items as $item)
+                    @foreach ($pageItems as $item)
                         <x-food-row :item="$item" />
                     @endforeach
+                    @include('partials.pager', ['paginator' => $pageItems])
                     <p class="pt-1 text-xs text-muted">Menampilkan {{ $items->count() }} bahan di kulkas · Kapasitas terpakai {{ $capacity['used'] }}/{{ $capacity['max'] }}</p>
                 </div>
 
@@ -105,10 +106,10 @@
                             </tr>
                         </thead>
                         <tbody>
-                            @foreach ($items as $item)
+                            @foreach ($pageItems as $item)
                                 @php [$label, $cls] = D::expiryBadge($item['sisa_hari']); @endphp
-                                <tr @class(['border-b border-line', 'bg-olive-100' => ($selected['id'] ?? null) === $item['id'], 'hover:bg-sand/60' => ($selected['id'] ?? null) !== $item['id']])>
-                                    <td class="px-3 py-2.5 font-bold whitespace-nowrap"><a href="{{ route('fridge.show', $item['id']) }}" class="hover:text-olive-700">{{ $item['nama'] }}</a></td>
+                                <tr @class(['relative cursor-pointer border-b border-line', 'bg-olive-100' => ($selected['id'] ?? null) === $item['id'], 'hover:bg-sand/60' => ($selected['id'] ?? null) !== $item['id']])>
+                                    <td class="px-3 py-2.5 font-bold whitespace-nowrap"><a href="{{ route('fridge.show', ['item' => $item['id']] + request()->except('item')) }}" class="after:absolute after:inset-0 hover:text-olive-700">{{ $item['nama'] }}</a></td>
                                     <td class="px-3 py-2.5 text-muted">{{ $categories[$item['kategori']]['label'] }}</td>
                                     <td class="px-3 py-2.5 whitespace-nowrap">{{ $item['jumlah'] }} {{ $item['satuan'] }}</td>
                                     <td class="px-3 py-2.5 whitespace-nowrap">{{ $item['berat_gram'] ? D::number($item['berat_gram']).' g' : '—' }}</td>
@@ -119,6 +120,7 @@
                             @endforeach
                         </tbody>
                     </table>
+                    @include('partials.pager', ['paginator' => $pageItems])
                     <p class="mt-3 text-xs text-muted">Menampilkan {{ $items->count() }} bahan di kulkas · Kapasitas terpakai {{ $capacity['used'] }}/{{ $capacity['max'] }}</p>
                 </div>
             @endif

@@ -105,6 +105,18 @@
                     <span>{{ $capacity['remaining'] === 0 ? 'Penuh — kurangi isi kulkas dulu' : 'Dapat dimasukkan maks. '.$capacity['remaining'].' bahan' }}</span>
                 </p>
             @endif
+            @if (! empty($fridges))
+                @php $selectedFridge = (string) old('fridge_id', session('last_fridge_id') ?? $fridges[0]['id']); @endphp
+                <label class="mb-2.5 flex items-center justify-between gap-3 rounded-2xl bg-sand px-3.5 py-2.5 text-xs">
+                    <span class="font-semibold">Simpan di</span>
+                    <select name="fridge_id" class="min-w-0 rounded-[10px] border-0 bg-white px-2.5 py-1.5 text-[13px] font-bold focus:ring-2 focus:ring-olive-700 focus:outline-none">
+                        <option value="">Belum dipilih</option>
+                        @foreach ($fridges as $fridge)
+                            <option value="{{ $fridge['id'] }}" @selected($selectedFridge === (string) $fridge['id'])>{{ $fridge['name'] }}</option>
+                        @endforeach
+                    </select>
+                </label>
+            @endif
             <p class="flex gap-2 rounded-2xl bg-olive-100 p-3 text-xs">
                 <x-icon name="sparkles" class="size-4 shrink-0 text-ai" />
                 {{-- CHANGED --}}

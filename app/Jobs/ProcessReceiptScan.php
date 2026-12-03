@@ -5,6 +5,7 @@ namespace App\Jobs;
 use App\Models\ReceiptScan;
 use App\Services\GeminiReceiptService;
 use App\Services\NutritionLookupService;
+use App\Support\DemoData;
 use App\Support\ReceiptPriceNormalizer;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
@@ -51,20 +52,30 @@ class ProcessReceiptScan implements ShouldQueue
 
         $result['total'] = ReceiptPriceNormalizer::receiptTotal($result['total'] ?? 0);
 
-        foreach($result['items'] as &$item) {
-            if(!is_array($item)) {
+        foreach ($result['items'] as &$item) {
+            if (! is_array($item)) {
                 continue;
             }
 
-            $quantity = is_numeric($item['quantity'] ?? null) ? (float) $item['quantity'] : 1;
+            $quantity = is_numeric($item['quantity'] ?? null) && (float) $item['quantity'] > 0 ? (float) $item['quantity'] : 1;
             $unitPrice = ReceiptPriceNormalizer::unitPrice($item['unit_price'] ?? 0);
+            $lineTotal = ReceiptPriceNormalizer::unitPrice($item['total_price'] ?? 0);
+
+            // Foto buram: Gemini sering hanya terbaca total baris, jadi harga satuan dihitung dari situ.
+            if ($unitPrice === 0 && $lineTotal > 0) {
+                $unitPrice = (int) round($lineTotal / $quantity);
+            }
+
+            $category = (string) ($item['category'] ?? 'lainnya');
             $item['quantity'] = $quantity;
             $item['unit'] = ReceiptPriceNormalizer::unit($item['unit'] ?? 'buah');
             $item['unit_price'] = $unitPrice;
             $item['total_price'] = ReceiptPriceNormalizer::lineTotal($quantity, $unitPrice);
+            $item['category'] = array_key_exists($category, DemoData::CATEGORIES) ? $category : 'lainnya';
 
             if (($item['is_food'] ?? false) !== true) {
                 $item['nutrition'] = null;
+
                 continue;
             }
 
@@ -74,6 +85,7 @@ class ProcessReceiptScan implements ShouldQueue
 
             if ($ingredientName === '') {
                 $item['nutrition'] = null;
+
                 continue;
             }
 
@@ -100,6 +112,7 @@ class ProcessReceiptScan implements ShouldQueue
             'error_message' => null,
         ]);
     }
+
     public function failed(?Throwable $exception): void
     {
         ReceiptScan::whereKey($this->scanId)

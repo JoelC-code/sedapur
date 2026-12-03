@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Support\DemoData;
 use Illuminate\Support\Facades\Http;
 use RuntimeException;
 
@@ -11,7 +12,9 @@ class GeminiReceiptService
     {
         $model = config('services.gemini.model');
 
-        $prompt = <<<'PROMPT'
+        $categories = implode(', ', array_keys(DemoData::CATEGORIES));
+
+        $prompt = str_replace('{{CATEGORIES}}', $categories, <<<'PROMPT'
 You are an Indonesian shopping receipt recognition system.
 
 Read the receipt image and extract the purchased items.
@@ -26,9 +29,10 @@ Return JSON with this exact structure:
         {
             "name": "BAYAM HIJAU",
             "quantity": 2,
-            "unit": null,
-            "unit_price": null,
+            "unit": "ikat",
+            "unit_price": 3000,
             "total_price": 6000,
+            "category": "sayur",
             "is_food": true
         }
     ]
@@ -44,17 +48,28 @@ Rules:
    Set "unit" only to: g, kg, ml, l, butir, buah, ikat, bungkus,
    botol, kaleng, or kotak. Normalize common aliases: pcs/pc/piece -> buah,
    pack/packs -> bungkus, liter -> l, milliliter -> ml.
+   If the receipt shows no unit, pick the natural one for the product
+   (eggs -> butir, leafy greens -> ikat, milk carton -> kotak,
+   bottled drinks -> botol, canned food -> kaleng, snacks/noodles -> bungkus,
+   weighed produce or meat -> kg). Use "buah" only if nothing fits.
 6. Prices must be numeric, without currency symbols.
    For a receipt line written as <quantity> <unit> x <unit price>,
    set the fields to the parsed quantity, normalized unit, numeric unit price,
    and the numeric line total. This is an example pattern, not a fixed receipt value.
+   Every item line has a price on the right side of the receipt, even when
+   the photo is blurry, tilted or creased. Read it carefully. If only the
+   line total is readable, still fill total_price; if only one price is
+   printed and quantity is 1, use it for both unit_price and total_price.
+   Discount lines ("DISC", "POTONGAN", negative amounts) are not items.
 7. Distinguish food products from non-food products.
+   For food items set "category" to exactly one of: {{CATEGORIES}}.
+   Drinks, snacks and packaged products -> kemasan. Use "lainnya" if none fit.
 8. Do not treat the receipt's total as an item's price.
 9. purchase_date must use YYYY-MM-DD.
 10. Do not estimate nutritional values.
 11. Return valid JSON only.
 12. Do not calculate expiry dates.
-PROMPT;
+PROMPT);
 
         $response = Http::timeout(120)
             ->withHeaders([
@@ -89,7 +104,7 @@ PROMPT;
             'candidates.0.content.parts.0.text'
         );
 
-        if (!is_string($text) || $text === '') {
+        if (! is_string($text) || $text === '') {
             throw new RuntimeException(
                 'Gemini returned an empty response.'
             );
@@ -103,9 +118,9 @@ PROMPT;
         );
 
         if (
-            !is_array($result) ||
-            !isset($result['items']) ||
-            !is_array($result['items'])
+            ! is_array($result) ||
+            ! isset($result['items']) ||
+            ! is_array($result['items'])
         ) {
             throw new RuntimeException(
                 'Invalid receipt JSON structure.'
