@@ -90,6 +90,62 @@
                     </form>
                 @endif
             </section>
+
+            <section class="card">
+                <h2 class="font-bold">Kulkas · {{ count($fridges) }}</h2>
+                <p class="text-xs text-muted">Pisahkan bahan per kulkas, mis. Kulkas dapur dan Freezer.</p>
+                @if ($fridges)
+                    <ul class="mt-2 divide-y divide-line">
+                        @foreach ($fridges as $fridge)
+                            <li class="flex items-center gap-3 py-2.5">
+                                <x-icon name="fridge" class="size-4 text-olive-700" />
+                                <span class="flex-1 text-sm font-bold">{{ $fridge['name'] }}</span>
+                                @if ($user['role'] === 'owner')
+                                    <form method="POST" action="{{ route('household.fridges.destroy', $fridge['id']) }}" data-confirm="Hapus {{ $fridge['name'] }}? Bahan di dalamnya tetap ada, hanya lokasinya dikosongkan.">
+                                        @csrf
+                                        @method('DELETE')
+                                        <button class="rounded-full px-2 py-1 text-xs font-semibold text-danger hover:bg-danger-soft">Hapus</button>
+                                    </form>
+                                @endif
+                            </li>
+                        @endforeach
+                    </ul>
+                @endif
+                @if ($user['role'] === 'owner')
+                    <form method="POST" action="{{ route('household.fridges.store') }}" class="mt-3 flex items-center gap-2">
+                        @csrf
+                        <input name="name" value="{{ old('name') }}" maxlength="40" required placeholder="Nama kulkas, mis. Freezer" aria-label="Nama kulkas baru" class="input h-10 flex-1">
+                        <button class="btn-primary btn-sm shrink-0">Tambah</button>
+                    </form>
+                    @error('name') <p class="mt-1.5 text-xs font-medium text-danger">{{ $message }}</p> @enderror
+                @elseif (! $fridges)
+                    <p class="mt-2 text-xs text-muted">Belum ada. Owner bisa menambahkannya.</p>
+                @endif
+            </section>
+
+            <section class="card">
+                <h2 class="font-bold">Rumahmu · {{ count($myHouseholds) }}</h2>
+                <ul class="mt-1 divide-y divide-line">
+                    @foreach ($myHouseholds as $home)
+                        <li class="flex items-center gap-3 py-2.5">
+                            <x-icon name="home" class="size-4 text-olive-700" />
+                            <span class="flex-1">
+                                <span class="block text-sm font-bold">{{ $home['name'] }}</span>
+                                <span class="text-[11px] text-muted">{{ ucfirst($home['role']) }}</span>
+                            </span>
+                            @if ($home['id'] === $authHousehold['id'])
+                                <span class="badge bg-ok-soft text-brand-dark">Aktif</span>
+                            @else
+                                <form method="POST" action="{{ route('household.switch', $home['id']) }}">
+                                    @csrf
+                                    <button class="btn-soft btn-sm">Pindah</button>
+                                </form>
+                            @endif
+                        </li>
+                    @endforeach
+                </ul>
+                <a href="{{ route('household.setup') }}" class="mt-2 inline-flex items-center gap-1 text-sm font-semibold text-brand"><x-icon name="plus" class="size-4" /> Buat atau gabung rumah lain</a>
+            </section>
         </div>
 
         <div class="space-y-4">
@@ -116,16 +172,26 @@
                 </ul>
             </section>
 
-            <label class="card-sand flex cursor-pointer items-center gap-3">
-                <x-icon name="mail" class="size-5 text-olive-700" />
-                <span class="flex-1">
-                    <span class="block text-sm font-bold">Pengingat email harian</span>
-                    <span class="text-[11px] text-muted">Setiap pagi jam 07.00</span>
-                </span>
-                <input type="checkbox" checked class="peer sr-only">
-                <span class="relative h-7 w-[46px] rounded-full bg-sand-dark transition peer-checked:bg-olive-700 after:absolute after:top-[3px] after:left-[3px] after:size-[22px] after:rounded-full after:bg-white after:transition peer-checked:after:translate-x-[18px]"></span>
-            </label>
-            <a href="{{ route('preview.email') }}" class="block text-center text-xs font-semibold text-brand">Lihat contoh email pengingat</a>
+            <form method="POST" action="{{ route('profile.reminders') }}">
+                @csrf
+                @method('PATCH')
+                <input type="hidden" name="email_reminders" value="0">
+                <label class="card-sand flex cursor-pointer items-center gap-3">
+                    <x-icon name="mail" class="size-5 text-olive-700" />
+                    <span class="flex-1">
+                        <span class="block text-sm font-bold">Pengingat email</span>
+                        <span class="text-[11px] text-muted">Bahan hampir kedaluwarsa, tiap hari jam 17.00 WIB</span>
+                    </span>
+                    <input type="checkbox" name="email_reminders" value="1" @checked($emailReminders) data-autosubmit class="peer sr-only">
+                    <span class="relative h-7 w-[46px] rounded-full bg-sand-dark transition peer-checked:bg-olive-700 peer-focus-visible:ring-2 peer-focus-visible:ring-olive-700 after:absolute after:top-[3px] after:left-[3px] after:size-[22px] after:rounded-full after:bg-white after:transition peer-checked:after:translate-x-[18px]"></span>
+                </label>
+            </form>
+
+            <a href="{{ route('password.edit') }}" class="card-sand flex items-center gap-3 hover:bg-sand-dark">
+                <x-icon name="lock" class="size-5 text-olive-700" />
+                <span class="flex-1 text-sm font-bold">Ganti kata sandi</span>
+                <x-icon name="chevron-right" class="size-4 text-muted" />
+            </a>
 
             <form method="POST" action="{{ route('logout') }}">
                 @csrf

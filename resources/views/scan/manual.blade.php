@@ -80,6 +80,19 @@
                 <input id="expires_at" name="expires_at" type="date" class="input" value="{{ old('expires_at', $editing ? $item['tgl_kedaluwarsa']?->toDateString() : now('Asia/Jakarta')->addDays($shelfDays[$category])->toDateString()) }}" required>
                 @error('expires_at') <p class="mt-1.5 text-xs font-medium text-danger">{{ $message }}</p> @enderror
             </div>
+            @if (! empty($fridges))
+                @php $selectedFridge = (string) old('fridge_id', $editing ? ($item['fridge_id'] ?? '') : (request('kulkas') ?? $fridges[0]['id'])); @endphp
+                <div>
+                    <label class="label" for="fridge_id">Simpan di</label>
+                    <select id="fridge_id" name="fridge_id" class="input">
+                        <option value="">Belum dipilih</option>
+                        @foreach ($fridges as $fridge)
+                            <option value="{{ $fridge['id'] }}" @selected($selectedFridge === (string) $fridge['id'])>{{ $fridge['name'] }}</option>
+                        @endforeach
+                    </select>
+                    @error('fridge_id') <p class="mt-1.5 text-xs font-medium text-danger">{{ $message }}</p> @enderror
+                </div>
+            @endif
         </div>
         <p class="text-xs text-muted" data-shelf-hint>
             @if ($editing)

@@ -41,19 +41,28 @@
                 <input name="q" value="{{ request('q') }}" class="input pl-10" placeholder="Cari bahan">
             </form>
 
+            @if ($fridges)
+                <div class="no-scrollbar -mx-5 mb-3 flex gap-2 overflow-x-auto px-5 lg:mx-0 lg:flex-wrap lg:px-0" aria-label="Pilih kulkas">
+                    <a href="{{ route('fridge.index', ['status' => $status]) }}" class="{{ $fridgeId ? 'chip' : 'chip-active' }}"><x-icon name="fridge" class="size-3.5" /> Semua kulkas</a>
+                    @foreach ($fridges as $fridge)
+                        <a href="{{ route('fridge.index', ['status' => $status, 'kulkas' => $fridge['id']]) }}" class="{{ $fridgeId === $fridge['id'] ? 'chip-active' : 'chip' }}">{{ $fridge['name'] }}</a>
+                    @endforeach
+                </div>
+            @endif
+
             <div class="flex flex-col gap-3 lg:flex-row lg:items-center">
                 <div class="seg lg:w-80">
                     @foreach (['tersedia' => 'Tersedia', 'dimasak' => 'Dimasak', 'dibuang' => 'Dibuang'] as $key => $label)
-                        <a href="{{ route('fridge.index', ['status' => $key]) }}" @class(['is-active' => $status === $key])>{{ $label }}</a>
+                        <a href="{{ route('fridge.index', ['status' => $key, 'kulkas' => $fridgeId]) }}" @class(['is-active' => $status === $key])>{{ $label }}</a>
                     @endforeach
                 </div>
                 <p class="hidden flex-1 text-right text-xs text-muted lg:block">Urut: paling cepat kedaluwarsa</p>
             </div>
 
             <div class="no-scrollbar -mx-5 mt-3 flex gap-2 overflow-x-auto px-5 lg:mx-0 lg:flex-wrap lg:px-0">
-                <a href="{{ route('fridge.index') }}" class="{{ $kategori ? 'chip' : 'chip-active' }}">Semua</a>
+                <a href="{{ route('fridge.index', ['kulkas' => $fridgeId]) }}" class="{{ $kategori ? 'chip' : 'chip-active' }}">Semua</a>
                 @foreach ($categories as $key => $cat)
-                    <a href="{{ route('fridge.index', ['kategori' => $key]) }}" class="{{ $kategori === $key ? 'chip-active' : 'chip' }}">{{ $cat['label'] }}</a>
+                    <a href="{{ route('fridge.index', ['kategori' => $key, 'kulkas' => $fridgeId]) }}" class="{{ $kategori === $key ? 'chip-active' : 'chip' }}">{{ $cat['label'] }}</a>
                 @endforeach
             </div>
 
@@ -139,6 +148,9 @@
                         <div class="mt-1 flex gap-1.5">
                             <span class="badge bg-sand text-muted">{{ $categories[$selected['kategori']]['label'] }}</span>
                             <span class="badge {{ $cls }}">{{ $label }}</span>
+                            @if ($fridgeName = collect($fridges)->firstWhere('id', $selected['fridge_id'])['name'] ?? null)
+                                <span class="badge bg-sand text-muted">{{ $fridgeName }}</span>
+                            @endif
                         </div>
                         <p class="mt-1 text-xs text-muted">{{ match (true) { $selected['sisa_hari'] === null => 'Tanggal kedaluwarsa belum diisi', $selected['sisa_hari'] < 0 =>'Lewat '.abs($selected['sisa_hari']).' hari', $selected['sisa_hari'] === 0 => 'Kedaluwarsa hari ini', default => $selected['sisa_hari'].' hari lagi' } }}</p>
                 </div>

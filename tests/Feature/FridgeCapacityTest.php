@@ -50,6 +50,7 @@ it('creates a household with a chosen fridge capacity and lets only the owner up
 it('shows the used and max capacity on the fridge page regardless of item units', function () {
     Http::fake([
         'test.supabase.co/rest/v1/household_members*' => Http::response([]),
+        'test.supabase.co/rest/v1/fridges*' => Http::response([]),
         'test.supabase.co/rest/v1/food_items*' => Http::response([
             ['id' => 1, 'name' => 'Beras', 'category' => 'kemasan', 'quantity' => 5000, 'unit' => 'g', 'weight_grams' => 5000, 'price' => 70000, 'purchased_at' => '2026-12-01', 'expires_at' => '2027-03-01', 'input_source' => 'manual', 'status' => 'tersedia', 'added_by' => null],
             ['id' => 2, 'name' => 'Bayam', 'category' => 'sayur', 'quantity' => 2, 'unit' => 'ikat', 'weight_grams' => 300, 'price' => 6000, 'purchased_at' => '2026-12-01', 'expires_at' => '2026-12-05', 'input_source' => 'manual', 'status' => 'tersedia', 'added_by' => null],

@@ -52,6 +52,10 @@
         <button class="btn-ghost mt-3 w-full">Gabung</button>
     </form>
 
+    @if (session('household'))
+        <p class="mt-6 text-center"><a href="{{ route('household.settings') }}" class="text-sm font-semibold text-brand">Batal, kembali ke {{ session('household.name') }}</a></p>
+    @endif
+
     <form method="POST" action="{{ route('logout') }}" class="mt-6 text-center">
         @csrf
         <button class="text-sm font-medium text-muted hover:text-ink">Bukan kamu? Keluar</button>

@@ -12,7 +12,7 @@ use Illuminate\Support\Carbon;
  */
 class FoodItemService
 {
-    private const COLUMNS = 'id,name,category,quantity,initial_quantity,unit,weight_grams,price,purchased_at,expires_at,input_source,status,added_by';
+    private const COLUMNS = 'id,name,category,quantity,initial_quantity,unit,weight_grams,price,purchased_at,expires_at,input_source,status,added_by,fridge_id';
 
     /** Sama dengan constraint food_items_unit_check di database. */
     public const UNITS = ['g', 'kg', 'ml', 'l', 'butir', 'buah', 'ikat', 'bungkus', 'botol', 'kaleng', 'kotak'];
@@ -74,7 +74,7 @@ class FoodItemService
      * @param  array<string, string>  $memberNames  user_id => nama, untuk kolom "ditambah oleh"
      * @return list<array<string, mixed>>
      */
-    public function list(string $accessToken, int $householdId, string $status, ?string $category, ?string $search, array $memberNames): array
+    public function list(string $accessToken, int $householdId, string $status, ?string $category, ?string $search, array $memberNames, ?int $fridgeId = null): array
     {
         // Karakter yang punya arti di sintaks filter PostgREST dibuang dari kata pencarian.
         $search = trim(str_replace(['*', '%', ',', '(', ')', '"'], '', (string) $search));
@@ -84,6 +84,7 @@ class FoodItemService
             'household_id' => "eq.{$householdId}",
             'status' => "eq.{$status}",
             'category' => $category !== null ? "eq.{$category}" : null,
+            'fridge_id' => $fridgeId !== null ? "eq.{$fridgeId}" : null,
             'name' => $search !== '' ? "ilike.*{$search}*" : null,
             'order' => 'expires_at.asc.nullslast,name.asc',
         ]));
@@ -193,6 +194,7 @@ class FoodItemService
             'sisa_hari' => $expiresAt ? (int) Carbon::today('Asia/Jakarta')->diffInDays($expiresAt, false) : null,
             'sumber' => self::SOURCES[$row['input_source']] ?? 'Input manual',
             'status' => $row['status'],
+            'fridge_id' => isset($row['fridge_id']) ? (int) $row['fridge_id'] : null,
         ];
     }
 

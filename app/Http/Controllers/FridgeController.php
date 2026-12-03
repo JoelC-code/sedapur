@@ -25,7 +25,7 @@ class FridgeController extends Controller
 
     public function __construct(private FoodItemService $foodItems) {}
 
-    public function index(Request $request, TkpiService $tkpi, ?int $item = null): View
+    public function index(Request $request, TkpiService $tkpi, HouseholdService $households, ?int $item = null): View
     {
         $status = in_array($request->query('status'), self::STATUSES, true) ? $request->query('status') : 'tersedia';
         $kategori = array_key_exists((string) $request->query('kategori'), DemoData::CATEGORIES) ? $request->query('kategori') : null;
@@ -34,10 +34,14 @@ class FridgeController extends Controller
         $sessionCap = (int) (SupabaseSession::household()['fridge_capacity'] ?? HouseholdService::DEFAULT_CAPACITY);
         $token = (string) SupabaseSession::accessToken();
         $searchQuery = trim((string) $request->query('q', ''));
-        $isUnfilteredAvailable = $status === 'tersedia' && $kategori === null && $searchQuery === '';
+        $fridges = [];
+        $fridgeId = null;
 
         try {
-            $items = collect($this->foodItems->list($token, $householdId, $status, $kategori, $request->query('q'), $names));
+            $fridges = $households->fridges($token, $householdId);
+            $fridgeId = in_array((int) $request->query('kulkas'), array_column($fridges, 'id'), true) ? (int) $request->query('kulkas') : null;
+            $isUnfilteredAvailable = $status === 'tersedia' && $kategori === null && $searchQuery === '' && $fridgeId === null;
+            $items = collect($this->foodItems->list($token, $householdId, $status, $kategori, $request->query('q'), $names, $fridgeId));
             $selected = $item ? $this->foodItems->find($token, $householdId, $item, $names) : null;
             $capSummary = $isUnfilteredAvailable
                 ? ['used' => $items->count(), 'capacity' => $sessionCap, 'remaining' => max(0, $sessionCap - $items->count())]
@@ -46,7 +50,7 @@ class FridgeController extends Controller
             return view('fridge.index', [
                 'items' => collect(), 'status' => $status, 'kategori' => $kategori, 'selected' => null,
                 'categories' => DemoData::CATEGORIES, 'loadFailed' => true,
-                'householdId' => $householdId,
+                'householdId' => $householdId, 'fridges' => $fridges, 'fridgeId' => $fridgeId,
                 'capacity' => ['used' => 0, 'max' => $sessionCap, 'remaining' => $sessionCap],
             ]);
         }
@@ -65,6 +69,8 @@ class FridgeController extends Controller
             'categories' => DemoData::CATEGORIES,
             'loadFailed' => false,
             'householdId' => $householdId,
+            'fridges' => $fridges,
+            'fridgeId' => $fridgeId,
             'capacity' => [
                 'used' => $capSummary['used'],
                 'max' => $capSummary['capacity'],
@@ -102,10 +108,11 @@ class FridgeController extends Controller
         return redirect()->route('fridge.show', $id)->with('status', "{$request->validated('name')} masuk ke kulkas.");
     }
 
-    public function edit(int $item): View
+    public function edit(HouseholdService $households, int $item): View
     {
         try {
             $data = $this->foodItems->find((string) SupabaseSession::accessToken(), SupabaseSession::household()['id'], $item, []);
+            $fridges = $households->fridges((string) SupabaseSession::accessToken(), SupabaseSession::household()['id']);
         } catch (SupabaseException) {
             abort(503, 'Bahan belum bisa dimuat. Coba lagi sebentar.');
         }
@@ -117,6 +124,7 @@ class FridgeController extends Controller
             'categories' => DemoData::CATEGORIES,
             'units' => FoodItemService::UNITS,
             'shelfDays' => FoodItemService::SHELF_DAYS,
+            'fridges' => $fridges,
         ]);
     }
 

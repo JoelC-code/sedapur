@@ -46,6 +46,64 @@ class HouseholdService
     }
 
     /**
+     * Semua rumah yang diikuti user, untuk pemilih rumah. Satu user boleh ikut banyak rumah.
+     *
+     * @return list<array{id: int, name: string, role: string}>
+     */
+    public function allFor(string $accessToken, string $userId): array
+    {
+        $rows = $this->supabase->select($accessToken, 'household_members', [
+            'select' => 'role,households(id,name)',
+            'user_id' => "eq.{$userId}",
+            'order' => 'joined_at.asc',
+        ]);
+
+        $households = [];
+
+        foreach ($rows as $row) {
+            if (is_numeric($row['households']['id'] ?? null) && is_string($row['households']['name'] ?? null)) {
+                $households[] = ['id' => (int) $row['households']['id'], 'name' => $row['households']['name'], 'role' => (string) ($row['role'] ?? 'member')];
+            }
+        }
+
+        return $households;
+    }
+
+    /**
+     * Kulkas di rumah ini (Kulkas dapur, Freezer, ...), urut dari yang paling awal dibuat.
+     *
+     * @return list<array{id: int, name: string}>
+     */
+    public function fridges(string $accessToken, int $householdId): array
+    {
+        $rows = $this->supabase->select($accessToken, 'fridges', [
+            'select' => 'id,name',
+            'household_id' => "eq.{$householdId}",
+            'order' => 'id.asc',
+        ]);
+
+        return array_values(array_map(
+            fn (array $row): array => ['id' => (int) $row['id'], 'name' => (string) $row['name']],
+            array_filter($rows, fn (mixed $row): bool => is_array($row) && is_numeric($row['id'] ?? null) && is_string($row['name'] ?? null)),
+        ));
+    }
+
+    /** RLS fridges hanya mengizinkan owner menambah. */
+    public function addFridge(string $accessToken, int $householdId, string $name): void
+    {
+        $this->supabase->insert($accessToken, 'fridges', ['household_id' => $householdId, 'name' => $name], 'id');
+    }
+
+    /** Bahan di kulkas itu tetap ada; fridge_id-nya dikosongkan oleh FK. */
+    public function deleteFridge(string $accessToken, int $householdId, int $fridgeId): bool
+    {
+        return $this->supabase->delete($accessToken, 'fridges', [
+            'id' => "eq.{$fridgeId}",
+            'household_id' => "eq.{$householdId}",
+        ]) > 0;
+    }
+
+    /**
      * Buat rumah baru. Trigger households_add_owner menjadikan pembuatnya owner.
      *
      * @return array{id: int, name: string, invite_code: string|null, role: string, fridge_capacity: int}

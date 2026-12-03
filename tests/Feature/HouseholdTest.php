@@ -110,7 +110,7 @@ it('shows the real household members with their names', function () {
     Http::fake(['test.supabase.co/rest/v1/household_members*' => Http::response([
         ['user_id' => '00000000-0000-4000-8000-00000000000a', 'role' => 'owner', 'joined_at' => '2026-11-12T08:00:00+00:00', 'profiles' => ['full_name' => 'Hans Vere Liem']],
         ['user_id' => '00000000-0000-4000-8000-00000000000b', 'role' => 'member', 'joined_at' => '2026-11-13T02:00:00+00:00', 'profiles' => ['full_name' => 'Rina']],
-    ])]);
+    ]), 'test.supabase.co/rest/v1/profiles*' => Http::response([['email_reminders' => true]]), 'test.supabase.co/rest/v1/fridges*' => Http::response([])]);
 
     $this->withSession(supabaseSession(['id' => 1, 'name' => 'Kos Melati', 'invite_code' => 'MLT72K', 'role' => 'owner']))->get('/rumah')
         ->assertOk()
@@ -148,7 +148,11 @@ it('forbids members and self removal before calling Supabase', function (?array 
 ]);
 
 it('shows the invite code only to the owner', function () {
-    Http::fake(['test.supabase.co/rest/v1/household_members*' => Http::response([])]);
+    Http::fake([
+        'test.supabase.co/rest/v1/household_members*' => Http::response([]),
+        'test.supabase.co/rest/v1/profiles*' => Http::response([['email_reminders' => true]]),
+        'test.supabase.co/rest/v1/fridges*' => Http::response([]),
+    ]);
 
     $this->withSession(supabaseSession())->get('/rumah')
         ->assertSee('MLT72K')
@@ -196,4 +200,75 @@ it('lets the signed-in user update their display name in profiles and session', 
     Http::assertSent(fn (Request $request) => $request->method() === 'PATCH'
         && str_contains(urldecode($request->url()), '/rest/v1/profiles')
         && $request->data() === ['full_name' => 'Hans Liem']);
+});
+
+it('saves the email reminder choice on the user profile', function () {
+    Http::fake(['test.supabase.co/rest/v1/profiles*' => Http::response([['id' => '00000000-0000-4000-8000-00000000000a']])]);
+
+    $this->withSession(supabaseSession())->from('/rumah')
+        ->patch('/rumah/pengingat', ['email_reminders' => '0'])
+        ->assertRedirect('/rumah')
+        ->assertSessionHas('status', 'Pengingat email dimatikan.');
+
+    Http::assertSent(fn (Request $request) => $request->method() === 'PATCH'
+        && str_contains(urldecode($request->url()), 'id=eq.00000000-0000-4000-8000-00000000000a')
+        && $request->data() === ['email_reminders' => false]);
+});
+
+it('shows the saved reminder choice on the settings page', function () {
+    Http::fake([
+        'test.supabase.co/rest/v1/household_members*' => Http::response([]),
+        'test.supabase.co/rest/v1/profiles*' => Http::response([['email_reminders' => false]]),
+        'test.supabase.co/rest/v1/fridges*' => Http::response([]),
+    ]);
+
+    $this->withSession(supabaseSession())->get('/rumah')
+        ->assertOk()
+        ->assertSee('data-autosubmit', false)
+        ->assertDontSee('checked data-autosubmit', false);
+});
+
+it('lists every household of the user and switches the active one', function () {
+    Http::fake([
+        'test.supabase.co/rest/v1/household_members*' => Http::response([['role' => 'member', 'households' => ['id' => 2, 'name' => 'Rumah Ortu', 'fridge_capacity' => 80]]]),
+    ]);
+
+    $this->withSession(supabaseSession())->post('/rumah/pilih/2')
+        ->assertRedirect(route('dashboard'))
+        ->assertSessionHas('household.id', 2)
+        ->assertSessionHas('household.role', 'member');
+
+    Http::assertSent(fn (Request $request) => str_contains(urldecode($request->url()), 'household_id=eq.2')
+        && str_contains(urldecode($request->url()), 'user_id=eq.00000000-0000-4000-8000-00000000000a'));
+});
+
+it('refuses to switch to a household the user is not a member of', function () {
+    Http::fake(['test.supabase.co/rest/v1/household_members*' => Http::response([])]);
+
+    $this->withSession(supabaseSession())->post('/rumah/pilih/9')->assertNotFound();
+});
+
+it('lets the owner add a fridge and forbids members', function () {
+    Http::fake(['test.supabase.co/rest/v1/fridges*' => Http::response([['id' => 7]], 201)]);
+
+    $this->withSession(supabaseSession())->from('/rumah')->post('/rumah/kulkas', ['name' => ' Freezer '])
+        ->assertRedirect('/rumah')
+        ->assertSessionHas('status', 'Kulkas ditambah.');
+
+    Http::assertSent(fn (Request $request) => $request->method() === 'POST' && $request->data() === ['household_id' => 1, 'name' => 'Freezer']);
+
+    $this->withSession(supabaseSession(['id' => 1, 'name' => 'Kos Melati', 'invite_code' => null, 'role' => 'member']))
+        ->post('/rumah/kulkas', ['name' => 'Freezer'])->assertForbidden();
+});
+
+it('deletes a fridge of the active household', function () {
+    Http::fake(['test.supabase.co/rest/v1/fridges*' => Http::response([['id' => 7]])]);
+
+    $this->withSession(supabaseSession())->from('/rumah')->delete('/rumah/kulkas/7')
+        ->assertRedirect('/rumah')
+        ->assertSessionHas('status', 'Kulkas dihapus. Bahannya tetap ada.');
+
+    Http::assertSent(fn (Request $request) => $request->method() === 'DELETE'
+        && str_contains(urldecode($request->url()), 'id=eq.7')
+        && str_contains(urldecode($request->url()), 'household_id=eq.1'));
 });
