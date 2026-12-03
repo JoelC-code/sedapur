@@ -134,6 +134,10 @@ class ReceiptScanController extends Controller
 
         abort_unless($scan->status === 'completed', 404);
 
+        if (isset($scan->result['saved_at'])) {
+            return redirect()->route('fridge.index')->with('status', 'Hasil scan ini sudah disimpan.');
+        }
+
         $result = $scan->result ?? [];
 
         $rows = $result['items'] ?? [];
@@ -190,6 +194,11 @@ class ReceiptScanController extends Controller
         );
 
         abort_unless($scan->status === 'completed', 404);
+
+        // Back lalu Simpan lagi tidak boleh memasukkan bahan yang sama dua kali.
+        if (isset($scan->result['saved_at'])) {
+            return redirect()->route('fridge.index')->with('status', 'Hasil scan ini sudah disimpan.');
+        }
 
         $validated = $request->validate([
             'items' => ['required', 'array'],
@@ -332,6 +341,8 @@ class ReceiptScanController extends Controller
                 'items' => $detail,
             ])->withInput();
         }
+
+        $scan->update(['result' => [...($scan->result ?? []), 'saved_at' => now()->toIso8601String()]]);
 
         // 'status' dibaca partials.status di halaman kulkas, jadi pesan sukses benar-benar tampil.
         return redirect()->route('fridge.index', array_filter(['kulkas' => $validated['fridge_id'] ?? null]))->with(

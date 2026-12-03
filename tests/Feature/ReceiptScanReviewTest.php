@@ -141,6 +141,21 @@ it('saves a checked food item to the household fridge as a scanned item', functi
     Http::assertSentCount(2);
 });
 
+it('does not save the same scan twice after going back', function () {
+    $scan = completedScan();
+    $session = supabaseSession();
+
+    $this->withSession($session)->post(route('scan.save', $scan), ['items' => [scannedFoodInput()]]);
+
+    $this->withSession($session)->post(route('scan.save', $scan), ['items' => [scannedFoodInput()]])
+        ->assertRedirect(route('fridge.index'))
+        ->assertSessionHas('status', 'Hasil scan ini sudah disimpan.');
+    $this->withSession($session)->get(route('scan.review', $scan))
+        ->assertRedirect(route('fridge.index'));
+
+    Http::assertSentCount(2);
+});
+
 it('defaults the fridge picker to the last opened fridge and saves into it', function () {
     $scan = completedScan();
 

@@ -13,7 +13,7 @@
         ]
         : [
             'title' => 'Scan Struk',
-            'icon' => 'receipt-text',
+            'icon' => 'receipt',
             'analyzing' => 'Menganalisis struk...',
             'heading' => 'Membaca Struk',
             'desc' => 'AI membaca item, jumlah dan harga.',
@@ -76,12 +76,12 @@
                 const data = await response.json();
 
                 if (data.status === 'completed') {
-                    window.location.href = data.review_url;
+                    window.location.replace(data.review_url);
                     return;
                 }
 
                 if (data.status === 'failed') {
-                    window.location.href = data.failed_url;
+                    window.location.replace(data.failed_url);
                     return;
                 }
 

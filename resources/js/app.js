@@ -51,6 +51,7 @@ document.addEventListener('change', async (event) => {
     // jadi ditutup dulu supaya layar ini terlihat di atasnya.
     input.closest('dialog')?.close();
     const loading = document.createElement('div');
+    loading.dataset.scanLoading = '';
     loading.setAttribute('role', 'status');
     loading.setAttribute('aria-live', 'polite');
     loading.className = 'fixed inset-0 z-50 grid place-items-center bg-ink/60 p-6';
@@ -224,8 +225,13 @@ document.addEventListener("submit", (event) => {
     }
 });
 
-// Kembali lewat tombol Back (bfcache): form boleh dikirim lagi.
+// Kembali lewat tombol Back (bfcache): form boleh dikirim lagi, layar "Memproses foto" dibuang.
 window.addEventListener("pageshow", () => {
+    document.querySelectorAll("[data-scan-loading]").forEach((el) => el.remove());
+    document.querySelectorAll("input[data-scan]").forEach((input) => {
+        input.disabled = false;
+        input.value = "";
+    });
     document.querySelectorAll("form[data-submitting]").forEach((form) => {
         delete form.dataset.submitting;
         form.removeAttribute("aria-busy");

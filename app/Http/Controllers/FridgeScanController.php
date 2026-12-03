@@ -128,6 +128,10 @@ class FridgeScanController extends Controller
 
         abort_unless($scan->status === 'completed', 404);
 
+        if (isset($scan->result['saved_at'])) {
+            return redirect()->route('fridge.index')->with('status', 'Hasil scan ini sudah disimpan.');
+        }
+
         $result = $scan->result ?? [];
         $sessionCap = (int) (SupabaseSession::household()['fridge_capacity'] ?? 50);
 
@@ -170,6 +174,11 @@ class FridgeScanController extends Controller
         $this->authorizeScan($scan);
 
         abort_unless($scan->status === 'completed', 404);
+
+        // Back lalu Simpan lagi tidak boleh memasukkan bahan yang sama dua kali.
+        if (isset($scan->result['saved_at'])) {
+            return redirect()->route('fridge.index')->with('status', 'Hasil scan ini sudah disimpan.');
+        }
 
         $validated = $request->validate([
             'items' => ['required', 'array'],
@@ -306,6 +315,8 @@ class FridgeScanController extends Controller
 
             return back()->withErrors(['items' => $detail])->withInput();
         }
+
+        $scan->update(['result' => [...($scan->result ?? []), 'saved_at' => now()->toIso8601String()]]);
 
         return redirect()->route('fridge.index', array_filter(['kulkas' => $validated['fridge_id'] ?? null]))->with(
             'status',
