@@ -14,7 +14,10 @@
             @error('email') <p class="mt-1.5 text-xs font-medium text-danger">{{ $message }}</p> @enderror
         </div>
         <div>
-            <label class="label" for="password">Kata sandi</label>
+            <div class="flex items-baseline justify-between">
+                <label class="label" for="password">Kata sandi</label>
+                <a href="{{ route('password.request') }}" class="text-xs font-semibold text-brand">Lupa kata sandi?</a>
+            </div>
             <div class="relative">
                 <input id="password" type="password" name="password" class="input pr-16" placeholder="••••••••" autocomplete="current-password" required>
                 <button type="button" class="absolute inset-y-0 right-4 text-xs font-semibold text-brand" onclick="const i=this.previousElementSibling;i.type=i.type==='password'?'text':'password';this.textContent=i.type==='password'?'Lihat':'Sembunyikan'">Lihat</button>

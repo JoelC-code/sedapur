@@ -18,6 +18,10 @@ Route::middleware('supabase.guest')->controller(AuthController::class)->group(fu
     Route::post('/masuk', 'login')->middleware('throttle:6,1')->name('login.store');
     Route::get('/daftar', 'showRegister')->name('register');
     Route::post('/daftar', 'register')->middleware('throttle:6,1')->name('register.store');
+    Route::get('/lupa-sandi', 'showForgotPassword')->name('password.request');
+    Route::post('/lupa-sandi', 'sendResetLink')->middleware('throttle:3,1')->name('password.email');
+    Route::get('/atur-ulang-sandi', 'showResetPassword')->name('password.reset');
+    Route::post('/atur-ulang-sandi', 'resetPassword')->middleware('throttle:6,1')->name('password.update');
 });
 
 Route::middleware('supabase.auth')->group(function () {

@@ -68,6 +68,34 @@ class SupabaseService
     }
 
     /**
+     * Kirim email atur ulang kata sandi. Supabase menjawab sukses juga untuk email yang tidak
+     * terdaftar, jadi halaman ini tidak membocorkan siapa saja yang punya akun.
+     */
+    public function sendPasswordRecovery(string $email): void
+    {
+        $this->send(fn (PendingRequest $http) => $http->post($this->url('/auth/v1/recover'), ['email' => $email]));
+    }
+
+    /**
+     * Tukar token_hash dari link email atur ulang kata sandi dengan session (sekali pakai).
+     *
+     * @return array<string, mixed> session: access_token, refresh_token, expires_at, user
+     */
+    public function verifyRecovery(string $tokenHash): array
+    {
+        return $this->send(fn (PendingRequest $http) => $http->post($this->url('/auth/v1/verify'), [
+            'type' => 'recovery',
+            'token_hash' => $tokenHash,
+        ]));
+    }
+
+    public function updatePassword(string $accessToken, string $password): void
+    {
+        $this->send(fn (PendingRequest $http) => $http->withToken($accessToken)
+            ->put($this->url('/auth/v1/user'), ['password' => $password]));
+    }
+
+    /**
      * Perbarui metadata akun user yang sedang login (mis. full_name di Supabase Auth).
      *
      * @param  array<string, mixed>  $data

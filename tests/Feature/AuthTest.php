@@ -155,3 +155,54 @@ it('ignores an invite code with the wrong format in the link', function () {
         ->assertOk()
         ->assertDontSee('<script>', false);
 });
+
+it('sends a password reset email without revealing whether the account exists', function () {
+    Http::fake(['test.supabase.co/auth/v1/recover' => Http::response([])]);
+
+    $this->from('/lupa-sandi')->post('/lupa-sandi', ['email' => 'siapa@contoh.com'])
+        ->assertRedirect('/lupa-sandi')
+        ->assertSessionHas('status', 'Kalau email itu terdaftar, link atur ulang kata sandi sudah dikirim. Cek juga folder Spam.');
+
+    Http::assertSent(fn (Request $request) => $request->url() === 'https://test.supabase.co/auth/v1/recover'
+        && $request['email'] === 'siapa@contoh.com');
+});
+
+it('opens the reset form from the email link without using up the token', function () {
+    Http::fake();
+
+    $this->get('/atur-ulang-sandi?token_hash=abc123')
+        ->assertOk()
+        ->assertSee('name="token_hash" value="abc123"', false);
+
+    Http::assertNothingSent();
+});
+
+it('sets the new password with the recovery token and signs every session out', function () {
+    Http::fake([
+        'test.supabase.co/auth/v1/verify' => Http::response(supabaseAuthSession('recovery-token')),
+        'test.supabase.co/auth/v1/user' => Http::response(['id' => 'u1']),
+        'test.supabase.co/auth/v1/logout' => Http::response(null, 204),
+    ]);
+
+    $this->post('/atur-ulang-sandi', ['token_hash' => 'abc123', 'password' => 'barubaru1', 'password_confirmation' => 'barubaru1'])
+        ->assertRedirect(route('login'))
+        ->assertSessionHas('status', 'Kata sandi sudah diganti. Silakan masuk dengan kata sandi baru.')
+        ->assertSessionMissing('supabase');
+
+    Http::assertSent(fn (Request $request) => str_ends_with($request->url(), '/auth/v1/verify')
+        && $request['type'] === 'recovery' && $request['token_hash'] === 'abc123');
+    Http::assertSent(fn (Request $request) => $request->method() === 'PUT'
+        && $request->hasHeader('Authorization', 'Bearer recovery-token')
+        && $request['password'] === 'barubaru1');
+    Http::assertSent(fn (Request $request) => str_ends_with($request->url(), '/auth/v1/logout'));
+});
+
+it('asks for a new link when the reset token is expired or already used', function () {
+    Http::fake(['test.supabase.co/auth/v1/verify' => Http::response(['code' => 403, 'error_code' => 'otp_expired', 'msg' => 'x'], 403)]);
+
+    $this->post('/atur-ulang-sandi', ['token_hash' => 'lama', 'password' => 'barubaru1', 'password_confirmation' => 'barubaru1'])
+        ->assertRedirect(route('password.request'))
+        ->assertSessionHasErrors(['email' => 'Link atur ulang sudah kedaluwarsa atau sudah dipakai. Minta link baru.']);
+
+    Http::assertNotSent(fn (Request $request) => str_ends_with($request->url(), '/auth/v1/user'));
+});

@@ -3,8 +3,10 @@
 namespace App\Http\Controllers;
 
 use App\Exceptions\SupabaseException;
+use App\Http\Requests\ForgotPasswordRequest;
 use App\Http\Requests\LoginRequest;
 use App\Http\Requests\RegisterRequest;
+use App\Http\Requests\ResetPasswordRequest;
 use App\Services\SupabaseService;
 use App\Support\SupabaseSession;
 use Illuminate\Http\JsonResponse;
@@ -13,7 +15,7 @@ use Illuminate\Http\Request;
 use Illuminate\View\View;
 
 /**
- * Masuk, daftar dan keluar memakai Supabase Auth (email + kata sandi).
+ * Masuk, daftar, atur ulang kata sandi dan keluar memakai Supabase Auth (email + kata sandi).
  */
 class AuthController extends Controller
 {
@@ -68,6 +70,67 @@ class AuthController extends Controller
         return redirect()->intended(route('household.setup'));
     }
 
+    public function showForgotPassword(): View
+    {
+        return view('auth.forgot-password');
+    }
+
+    public function sendResetLink(ForgotPasswordRequest $request): RedirectResponse
+    {
+        try {
+            $this->supabase->sendPasswordRecovery($request->validated('email'));
+        } catch (SupabaseException $e) {
+            return back()->withInput()->withErrors(['email' => $this->message($e)]);
+        }
+
+        return back()->with('status', 'Kalau email itu terdaftar, link atur ulang kata sandi sudah dikirim. Cek juga folder Spam.');
+    }
+
+    /**
+     * Link dari email hanya membuka form. Token sekali pakai baru ditukar saat form dikirim,
+     * supaya pemindai link di aplikasi email tidak menghabiskannya duluan.
+     */
+    public function showResetPassword(Request $request): View|RedirectResponse
+    {
+        $tokenHash = $request->query('token_hash');
+
+        if (! is_string($tokenHash) || $tokenHash === '') {
+            return redirect()->route('password.request')->withErrors(['email' => 'Link atur ulang tidak lengkap. Minta link baru di sini.']);
+        }
+
+        return view('auth.reset-password', ['tokenHash' => $tokenHash]);
+    }
+
+    public function resetPassword(ResetPasswordRequest $request): RedirectResponse
+    {
+        try {
+            $session = $this->supabase->verifyRecovery($request->validated('token_hash'));
+        } catch (SupabaseException $e) {
+            $message = $e->errorCode === 'connection_failed'
+                ? $this->message($e)
+                : 'Link atur ulang sudah kedaluwarsa atau sudah dipakai. Minta link baru.';
+
+            return redirect()->route('password.request')->withErrors(['email' => $message]);
+        }
+
+        $accessToken = (string) ($session['access_token'] ?? '');
+
+        try {
+            $this->supabase->updatePassword($accessToken, $request->validated('password'));
+        } catch (SupabaseException $e) {
+            return back()->withErrors(['password' => $this->message($e)]);
+        }
+
+        try {
+            // Keluarkan semua sesi lama: siapa pun yang tadi memakai kata sandi lama ikut keluar.
+            $this->supabase->signOut($accessToken);
+        } catch (SupabaseException) {
+            // Kata sandi sudah berganti; gagal logout sesi lama tidak menggagalkan reset.
+        }
+
+        return redirect()->route('login')->with('status', 'Kata sandi sudah diganti. Silakan masuk dengan kata sandi baru.');
+    }
+
     /**
      * Access token untuk Supabase Realtime di browser. Middleware supabase.auth sudah memperbaruinya
      * bila hampir habis. Refresh token dan secret key tidak pernah dikirim ke browser.
@@ -106,6 +169,7 @@ class AuthController extends Controller
             'email_not_confirmed' => 'Email belum dikonfirmasi. Buka link di email kamu dulu.',
             'user_already_exists', 'email_exists' => 'Email ini sudah terdaftar. Silakan masuk.',
             'weak_password' => 'Kata sandi terlalu lemah. Pakai kombinasi huruf dan angka yang lebih panjang.',
+            'same_password' => 'Kata sandi baru harus berbeda dari kata sandi lama.',
             'email_address_invalid' => 'Alamat email ini tidak bisa dipakai. Gunakan email lain.',
             'email_address_not_authorized' => 'Email konfirmasi belum bisa dikirim ke alamat ini. Hubungi pengelola aplikasi.',
             'over_email_send_rate_limit', 'over_request_rate_limit' => 'Terlalu banyak percobaan. Tunggu sebentar lalu coba lagi.',
