@@ -97,6 +97,26 @@ it('removes an item from the household shopping list', function () {
         && str_contains(urldecode($request->url()), 'id=eq.4&household_id=eq.1'));
 });
 
+it('clears all unchecked or checked items in one Data API request', function () {
+    fakeShoppingList([
+        Http::response([['id' => 1], ['id' => 2], ['id' => 3]]),
+        Http::response([['id' => 4]]),
+    ]);
+
+    $this->withSession(supabaseSession())->delete('/belanja', ['group' => 'unchecked'])
+        ->assertRedirect(route('shopping.index'))
+        ->assertSessionHas('status', '3 item yang perlu dibeli dihapus dari daftar.');
+
+    $this->withSession(supabaseSession())->delete('/belanja', ['group' => 'checked'])
+        ->assertRedirect(route('shopping.index'))
+        ->assertSessionHas('status', '1 item yang sudah dibeli dihapus dari daftar.');
+
+    Http::assertSent(fn (Request $request) => $request->method() === 'DELETE'
+        && str_contains(urldecode($request->url()), 'household_id=eq.1&is_checked=eq.false'));
+    Http::assertSent(fn (Request $request) => $request->method() === 'DELETE'
+        && str_contains(urldecode($request->url()), 'household_id=eq.1&is_checked=eq.true'));
+});
+
 it('returns 404 when RLS lets no row change', function () {
     fakeShoppingList([Http::response([]), Http::response([])]);
 

@@ -78,4 +78,15 @@ class ShoppingListService
             'household_id' => "eq.{$householdId}",
         ]) > 0;
     }
+
+    /**
+     * Hapus semua item pada satu grup (perlu dibeli atau sudah dibeli) dalam 1 request Data API.
+     */
+    public function clearGroup(string $accessToken, int $householdId, bool $checked): int
+    {
+        return $this->supabase->delete($accessToken, 'shopping_list_items', [
+            'household_id' => "eq.{$householdId}",
+            'is_checked' => $checked ? 'eq.true' : 'eq.false',
+        ]);
+    }
 }
