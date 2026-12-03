@@ -34,6 +34,41 @@ class FoodItemService
     public function __construct(private SupabaseService $supabase) {}
 
     /**
+     * Ringkasan kapasitas kulkas rumah saat ini (1 bahan berstatus tersedia = 1 slot).
+     *
+     * @return array{used: int, capacity: int, remaining: int}
+     */
+    public function capacitySummary(string $accessToken, int $householdId, ?int $fallbackCapacity = null): array
+    {
+        $rows = $this->supabase->select($accessToken, 'households', [
+            'select' => 'fridge_capacity,food_items(status)',
+            'id' => "eq.{$householdId}",
+        ]);
+
+        $defaultCap = max(1, $fallbackCapacity ?? HouseholdService::DEFAULT_CAPACITY);
+
+        if (! isset($rows[0]) || ! is_array($rows[0])) {
+            return ['used' => 0, 'capacity' => $defaultCap, 'remaining' => $defaultCap];
+        }
+
+        $capacity = isset($rows[0]['fridge_capacity']) && is_numeric($rows[0]['fridge_capacity'])
+            ? max(1, (int) $rows[0]['fridge_capacity'])
+            : $defaultCap;
+
+        $foodItems = is_array($rows[0]['food_items'] ?? null) ? $rows[0]['food_items'] : [];
+        $used = count(array_filter(
+            $foodItems,
+            fn (mixed $item): bool => is_array($item) && ($item['status'] ?? '') === 'tersedia',
+        ));
+
+        return [
+            'used' => $used,
+            'capacity' => $capacity,
+            'remaining' => max(0, $capacity - $used),
+        ];
+    }
+
+    /**
      * Bahan di kulkas rumah, paling cepat kedaluwarsa dulu.
      *
      * @param  array<string, string>  $memberNames  user_id => nama, untuk kolom "ditambah oleh"
@@ -218,10 +253,10 @@ class FoodItemService
     }
 
     /**
-    * Tampilan AI summary untuk makanan
-    *
-    * @return array{select: string, household_id: float, status: bool, and: string}
-    */ 
+     * Tampilan AI summary untuk makanan
+     *
+     * @return array{select: string, household_id: float, status: bool, and: string}
+     */
     public function finished(string $accessToken, int $householdId, Carbon $from, Carbon $to): array
     {
         return $this->supabase->select($accessToken, 'food_items', [

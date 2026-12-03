@@ -10,18 +10,28 @@ use App\Exceptions\SupabaseException;
  */
 class HouseholdService
 {
+    public const DEFAULT_CAPACITY = 50;
+
+    /** @var array<int, string> */
+    public const CAPACITY_PRESETS = [
+        20 => 'Mini · 20',
+        50 => '1 Pintu · 50',
+        100 => '2 Pintu · 100',
+        150 => 'Besar · 150',
+    ];
+
     public function __construct(private SupabaseService $supabase) {}
 
     /**
      * Rumah yang diikuti user (yang paling awal, atau $householdId bila diisi), atau null.
      * Kode undangan hanya terisi untuk owner (kolom invite_code tidak bisa dibaca member).
      *
-     * @return array{id: int, name: string, invite_code: string|null, role: string}|null
+     * @return array{id: int, name: string, invite_code: string|null, role: string, fridge_capacity: int}|null
      */
     public function firstFor(string $accessToken, string $userId, ?int $householdId = null): ?array
     {
         $rows = $this->supabase->select($accessToken, 'household_members', array_filter([
-            'select' => 'role,households(id,name)',
+            'select' => 'role,households(id,name,fridge_capacity)',
             'user_id' => "eq.{$userId}",
             'household_id' => $householdId !== null ? "eq.{$householdId}" : null,
             'order' => 'joined_at.asc',
@@ -38,13 +48,28 @@ class HouseholdService
     /**
      * Buat rumah baru. Trigger households_add_owner menjadikan pembuatnya owner.
      *
-     * @return array{id: int, name: string, invite_code: string|null, role: string}
+     * @return array{id: int, name: string, invite_code: string|null, role: string, fridge_capacity: int}
      */
-    public function create(string $accessToken, string $name): array
+    public function create(string $accessToken, string $name, ?int $fridgeCapacity = null): array
     {
-        $row = $this->supabase->insert($accessToken, 'households', ['name' => $name], 'id,name');
+        $values = ['name' => $name];
+        if ($fridgeCapacity !== null) {
+            $values['fridge_capacity'] = $fridgeCapacity;
+        }
+
+        $row = $this->supabase->insert($accessToken, 'households', $values, 'id,name,fridge_capacity');
 
         return $this->toHousehold($accessToken, $row, 'owner');
+    }
+
+    /**
+     * Ubah batas kapasitas kulkas rumah. RLS public.households memastikan hanya owner yang bisa mengubah.
+     */
+    public function updateCapacity(string $accessToken, int $householdId, int $fridgeCapacity): bool
+    {
+        return $this->supabase->update($accessToken, 'households', [
+            'id' => "eq.{$householdId}",
+        ], ['fridge_capacity' => $fridgeCapacity]) > 0;
     }
 
     /**
@@ -131,6 +156,9 @@ class HouseholdService
             'name' => $row['name'],
             'invite_code' => is_string($code) ? $code : null,
             'role' => $role,
+            'fridge_capacity' => isset($row['fridge_capacity']) && is_numeric($row['fridge_capacity'])
+                ? max(1, (int) $row['fridge_capacity'])
+                : self::DEFAULT_CAPACITY,
         ];
     }
 

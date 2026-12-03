@@ -95,6 +95,16 @@
                     {{ $errors->first() }}
                 </p>
             @endif
+            @if (! empty($capacity))
+                <p @class([
+                    'mb-2.5 flex flex-wrap items-center justify-between gap-2 rounded-2xl px-3.5 py-2.5 text-xs',
+                    'bg-danger-soft text-danger font-semibold' => $capacity['remaining'] === 0,
+                    'bg-sand text-ink' => $capacity['remaining'] > 0,
+                ])>
+                    <span>Kapasitas kulkas terpakai <b>{{ $capacity['used'] }}/{{ $capacity['max'] }}</b></span>
+                    <span>{{ $capacity['remaining'] === 0 ? 'Penuh — kurangi isi kulkas dulu' : 'Dapat dimasukkan maks. '.$capacity['remaining'].' bahan' }}</span>
+                </p>
+            @endif
             <p class="flex gap-2 rounded-2xl bg-olive-100 p-3 text-xs">
                 <x-icon name="sparkles" class="size-4 shrink-0 text-ai" />
                 {{-- CHANGED --}}

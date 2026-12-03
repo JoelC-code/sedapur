@@ -32,6 +32,11 @@ class EnsureHousehold
             SupabaseSession::setHousehold($household);
         }
 
+        if ($household !== null && ! isset($household['fridge_capacity'])) {
+            $household['fridge_capacity'] = HouseholdService::DEFAULT_CAPACITY;
+            SupabaseSession::setHousehold($household);
+        }
+
         View::share('authHousehold', $household);
 
         return $next($request);

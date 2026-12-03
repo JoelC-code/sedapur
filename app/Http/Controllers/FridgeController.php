@@ -7,6 +7,7 @@ use App\Http\Requests\StoreFoodItemRequest;
 use App\Http\Requests\UpdateFoodItemStatusRequest;
 use App\Http\Requests\UseFoodItemRequest;
 use App\Services\FoodItemService;
+use App\Services\HouseholdService;
 use App\Services\TkpiService;
 use App\Support\DemoData;
 use App\Support\HouseholdMembers;
@@ -30,16 +31,23 @@ class FridgeController extends Controller
         $kategori = array_key_exists((string) $request->query('kategori'), DemoData::CATEGORIES) ? $request->query('kategori') : null;
         $names = array_column(HouseholdMembers::forCurrentHousehold(), 'nama', 'user_id');
         $householdId = SupabaseSession::household()['id'];
+        $sessionCap = (int) (SupabaseSession::household()['fridge_capacity'] ?? HouseholdService::DEFAULT_CAPACITY);
         $token = (string) SupabaseSession::accessToken();
+        $searchQuery = trim((string) $request->query('q', ''));
+        $isUnfilteredAvailable = $status === 'tersedia' && $kategori === null && $searchQuery === '';
 
         try {
             $items = collect($this->foodItems->list($token, $householdId, $status, $kategori, $request->query('q'), $names));
             $selected = $item ? $this->foodItems->find($token, $householdId, $item, $names) : null;
+            $capSummary = $isUnfilteredAvailable
+                ? ['used' => $items->count(), 'capacity' => $sessionCap, 'remaining' => max(0, $sessionCap - $items->count())]
+                : $this->foodItems->capacitySummary($token, $householdId, $sessionCap);
         } catch (SupabaseException) {
             return view('fridge.index', [
                 'items' => collect(), 'status' => $status, 'kategori' => $kategori, 'selected' => null,
                 'categories' => DemoData::CATEGORIES, 'loadFailed' => true,
                 'householdId' => $householdId,
+                'capacity' => ['used' => 0, 'max' => $sessionCap, 'remaining' => $sessionCap],
             ]);
         }
 
@@ -57,15 +65,38 @@ class FridgeController extends Controller
             'categories' => DemoData::CATEGORIES,
             'loadFailed' => false,
             'householdId' => $householdId,
+            'capacity' => [
+                'used' => $capSummary['used'],
+                'max' => $capSummary['capacity'],
+                'remaining' => $capSummary['remaining'],
+            ],
         ]);
     }
 
     public function store(StoreFoodItemRequest $request): RedirectResponse
     {
+        $token = (string) SupabaseSession::accessToken();
+        $household = SupabaseSession::household();
+        $householdId = (int) $household['id'];
+        $sessionCap = (int) ($household['fridge_capacity'] ?? HouseholdService::DEFAULT_CAPACITY);
+
         try {
-            $id = $this->foodItems->create((string) SupabaseSession::accessToken(), SupabaseSession::household()['id'], $request->validated());
-        } catch (SupabaseException) {
-            return back()->withInput()->with('status', 'Bahan belum bisa disimpan. Coba lagi sebentar.');
+            $cap = $this->foodItems->capacitySummary($token, $householdId, $sessionCap);
+
+            if ($cap['remaining'] < 1) {
+                return back()->withInput()->with(
+                    'status',
+                    "Kapasitas kulkas sudah penuh ({$cap['used']}/{$cap['capacity']} bahan). Masak, habiskan, atau keluarkan bahan lama terlebih dahulu.",
+                );
+            }
+
+            $id = $this->foodItems->create($token, $householdId, $request->validated());
+        } catch (SupabaseException $e) {
+            $msg = $e->errorCode === 'P0003'
+                ? 'Kapasitas kulkas sudah penuh. Masak, habiskan, atau keluarkan bahan lama terlebih dahulu.'
+                : 'Bahan belum bisa disimpan. Coba lagi sebentar.';
+
+            return back()->withInput()->with('status', $msg);
         }
 
         return redirect()->route('fridge.show', $id)->with('status', "{$request->validated('name')} masuk ke kulkas.");

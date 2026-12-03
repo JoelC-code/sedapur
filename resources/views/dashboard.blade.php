@@ -25,7 +25,7 @@
             {{-- Statistik --}}
             <div class="grid grid-cols-3 gap-2.5 lg:grid-cols-4 lg:gap-3">
                 @foreach ([
-                    ['box', $stats['total'], 'Total bahan', ''],
+                    ['box', $stats['total'].'/'.$stats['kapasitas'], 'Kapasitas kulkas', ''],
                     ['clock', $stats['segera'], 'Segera kedaluwarsa', 'text-warn'],
                     ['x', $stats['lewat'], 'Sudah kedaluwarsa', 'text-danger', 'hidden lg:block'],
                     ['receipt', $stats['terbuang_short'], 'Terbuang '.$waste['bulan'], ''],

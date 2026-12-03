@@ -36,6 +36,33 @@
                     <p class="mt-2 h-4 text-xs font-medium text-olive-700" data-copy-status aria-live="polite"></p>
                 @else
                     <p class="mt-3 text-xs text-muted">Kode undangan hanya bisa dilihat dan dibagikan oleh owner rumah.</p>
+                @endif
+
+                <div class="mt-3 border-t border-line pt-3">
+                    <p class="stat-label">Kapasitas maksimal kulkas</p>
+                    @if ($user['role'] === 'owner')
+                        <form method="POST" action="{{ route('household.capacity') }}" class="mt-2 space-y-2">
+                            @csrf
+                            @method('PATCH')
+                            <div class="flex flex-wrap gap-1.5" data-choice>
+                                @foreach ($presets ?? [20 => 'Mini · 20', 50 => '1 Pintu · 50', 100 => '2 Pintu · 100', 150 => 'Besar · 150'] as $val => $label)
+                                    <button type="button" data-capacity-preset="{{ $val }}" @class(['chip bg-white text-xs', 'is-active' => (int) old('fridge_capacity', $household['kapasitas']) === $val])>{{ $label }}</button>
+                                @endforeach
+                            </div>
+                            <div class="flex items-center gap-2">
+                                <input name="fridge_capacity" type="number" min="1" max="1000" step="1" inputmode="numeric"
+                                       value="{{ old('fridge_capacity', $household['kapasitas']) }}" aria-label="Kapasitas kulkas"
+                                       class="input h-10 flex-1 bg-white">
+                                <button class="btn-primary btn-sm shrink-0">Simpan</button>
+                            </div>
+                            @error('fridge_capacity') <p class="text-xs font-medium text-danger">{{ $message }}</p> @enderror
+                        </form>
+                    @else
+                        <p class="mt-1 text-sm font-bold">{{ $household['kapasitas'] }} bahan <span class="text-xs font-normal text-muted">· diatur oleh owner</span></p>
+                    @endif
+                </div>
+
+                @if ($user['role'] !== 'owner')
                     <form method="POST" action="{{ route('household.leave') }}" class="mt-3" data-confirm="Keluar dari {{ $household['nama'] }}? Kamu tidak bisa melihat isi kulkasnya lagi sampai diundang ulang.">
                         @csrf
                         @method('DELETE')

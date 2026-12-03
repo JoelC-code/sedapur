@@ -7,6 +7,7 @@ use App\Http\Requests\JoinHouseholdRequest;
 use App\Http\Requests\LeaveHouseholdRequest;
 use App\Http\Requests\RemoveMemberRequest;
 use App\Http\Requests\StoreHouseholdRequest;
+use App\Http\Requests\UpdateHouseholdCapacityRequest;
 use App\Services\HouseholdService;
 use App\Support\HouseholdMembers;
 use App\Support\SupabaseSession;
@@ -29,13 +30,21 @@ class HouseholdController extends Controller
         return view('household.setup', [
             'authUser' => SupabaseSession::user(),
             'inviteCode' => preg_match('/^[A-HJKMNP-Z2-9]{6}$/', $code) ? $code : '',
+            'presets' => HouseholdService::CAPACITY_PRESETS,
+            'defaultCapacity' => HouseholdService::DEFAULT_CAPACITY,
         ]);
     }
 
     public function store(StoreHouseholdRequest $request): RedirectResponse
     {
+        $capacity = $request->filled('fridge_capacity') ? (int) $request->validated('fridge_capacity') : null;
+
         try {
-            $household = $this->households->create((string) SupabaseSession::accessToken(), $request->validated('name'));
+            $household = $this->households->create(
+                (string) SupabaseSession::accessToken(),
+                $request->validated('name'),
+                $capacity,
+            );
         } catch (SupabaseException) {
             return back()->withInput()->withErrors(['name' => 'Rumah belum bisa dibuat. Coba lagi sebentar.']);
         }
@@ -96,5 +105,31 @@ class HouseholdController extends Controller
         HouseholdMembers::forget($household['id']);
 
         return back()->with('status', 'Anggota sudah dikeluarkan dari rumah.');
+    }
+
+    public function updateCapacity(UpdateHouseholdCapacityRequest $request): RedirectResponse
+    {
+        $household = SupabaseSession::household();
+        $capacity = (int) $request->validated('fridge_capacity');
+
+        try {
+            $updated = $this->households->updateCapacity(
+                (string) SupabaseSession::accessToken(),
+                (int) $household['id'],
+                $capacity,
+            );
+        } catch (SupabaseException) {
+            return back()->withInput()->with('status', 'Kapasitas kulkas belum bisa diperbarui. Coba lagi sebentar.');
+        }
+
+        abort_unless($updated, 403);
+
+        SupabaseSession::setHousehold([
+            ...$household,
+            'fridge_capacity' => $capacity,
+        ]);
+
+        return redirect()->route('household.settings')
+            ->with('status', "Kapasitas kulkas diperbarui menjadi {$capacity} bahan.");
     }
 }

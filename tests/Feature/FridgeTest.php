@@ -30,6 +30,9 @@ function fakeMembersAnd(array $foodItems): void
         'test.supabase.co/rest/v1/household_members*' => Http::response([
             ['user_id' => '00000000-0000-4000-8000-00000000000a', 'role' => 'owner', 'joined_at' => '2026-11-12T08:00:00+00:00', 'profiles' => ['full_name' => 'Hans Vere Liem']],
         ]),
+        'test.supabase.co/rest/v1/households*' => Http::response([
+            ['fridge_capacity' => 50, 'food_items' => []],
+        ]),
         'test.supabase.co/rest/v1/food_items*' => Http::sequence($foodItems),
     ]);
 }

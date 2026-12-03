@@ -51,7 +51,7 @@ expect()->extend('toBeOne', function () {
  *
  * @param  array{id: int, name: string, invite_code: string, role: string}|null  $household
  */
-function supabaseSession(?array $household = ['id' => 1, 'name' => 'Kos Melati', 'invite_code' => 'MLT72K', 'role' => 'owner']): array
+function supabaseSession(?array $household = ['id' => 1, 'name' => 'Kos Melati', 'invite_code' => 'MLT72K', 'role' => 'owner', 'fridge_capacity' => 50]): array
 {
     return array_filter([
         'supabase' => [

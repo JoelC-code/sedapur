@@ -8,6 +8,7 @@ use App\Services\ConsumptionService;
 use App\Services\FoodItemService;
 use App\Services\FoodWasteService;
 use App\Services\FridgeNutritionService;
+use App\Services\HouseholdService;
 use App\Services\MealPlanService;
 use App\Services\WasteSummaryService;
 use App\Support\DemoData;
@@ -32,12 +33,15 @@ class PageController extends Controller
         $activities = $this->recentActivities(null, 4);
         $recentCount = array_sum(array_map(fn (array $group): int => count($group['items']), $activities));
 
+        $household = $this->currentHousehold();
+
         return view('dashboard', [
             'user' => $this->currentUser(),
-            'household' => $this->currentHousehold(),
+            'household' => $household,
             'expiring' => $expiring,
             'stats' => [
                 'total' => $items->count(),
+                'kapasitas' => $household['kapasitas'],
                 'segera' => $expiring->count(),
                 'lewat' => $expiring->filter(fn ($i) => $i['sisa_hari'] < 0)->count(),
                 'terbuang_short' => str_replace('.', ',', round($waste['terbuang'] / 1000, 1)).'rb',
@@ -52,11 +56,24 @@ class PageController extends Controller
 
     public function manualInput(): View
     {
+        $sessionCap = (int) (SupabaseSession::household()['fridge_capacity'] ?? HouseholdService::DEFAULT_CAPACITY);
+
+        try {
+            $cap = app(FoodItemService::class)->capacitySummary(
+                (string) SupabaseSession::accessToken(),
+                (int) SupabaseSession::household()['id'],
+                $sessionCap,
+            );
+        } catch (SupabaseException) {
+            $cap = ['used' => 0, 'capacity' => $sessionCap, 'remaining' => $sessionCap];
+        }
+
         return view('scan.manual', [
             'item' => null,
             'categories' => DemoData::CATEGORIES,
             'units' => FoodItemService::UNITS,
             'shelfDays' => FoodItemService::SHELF_DAYS,
+            'capacity' => ['used' => $cap['used'], 'max' => $cap['capacity'], 'remaining' => $cap['remaining']],
         ]);
     }
 
@@ -79,7 +96,11 @@ class PageController extends Controller
 
     public function householdSettings(): View
     {
-        return view('household.settings', ['user' => $this->currentUser(), 'household' => $this->currentHousehold()]);
+        return view('household.settings', [
+            'user' => $this->currentUser(),
+            'household' => $this->currentHousehold(),
+            'presets' => HouseholdService::CAPACITY_PRESETS,
+        ]);
     }
 
     public function emailPreview(): View
@@ -222,6 +243,7 @@ class PageController extends Controller
         return [
             'nama' => $household['name'] ?? '',
             'kode_undangan' => $household['invite_code'] ?? null,
+            'kapasitas' => (int) ($household['fridge_capacity'] ?? HouseholdService::DEFAULT_CAPACITY),
             'members' => HouseholdMembers::forCurrentHousehold(),
         ];
     }

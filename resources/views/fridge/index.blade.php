@@ -12,8 +12,29 @@
                     <x-icon name="search" class="absolute top-1/2 left-4 size-4 -translate-y-1/2 text-muted" />
                     <input name="q" value="{{ request('q') }}" class="input h-11 pl-10" placeholder="Cari bahan">
                 </form>
-                <button type="button" data-open="add-item" class="btn-primary btn-sm hidden lg:inline-flex"><x-icon name="plus" class="size-4" /> Tambah bahan</button>
+                <button type="button" data-open="add-item" class="btn-primary btn-sm hidden lg:inline-flex disabled:cursor-not-allowed disabled:opacity-50" @disabled($capacity['remaining'] === 0)><x-icon name="plus" class="size-4" /> Tambah bahan</button>
             </x-page-header>
+
+            @php
+                $capPercent = min(100, (int) round($capacity['used'] / max(1, $capacity['max']) * 100));
+                $capFull = $capacity['remaining'] === 0;
+                $capWarn = ! $capFull && $capPercent >= 80;
+            @endphp
+            <div class="mb-4 rounded-2xl bg-sand px-4 py-3">
+                <div class="flex flex-wrap items-center justify-between gap-2 text-xs">
+                    <span class="font-bold text-ink">Kapasitas kulkas · Terpakai {{ $capacity['used'] }}/{{ $capacity['max'] }} bahan</span>
+                    @if ($capFull)
+                        <span class="badge bg-danger-soft text-danger">Penuh · Masak atau keluarkan bahan dulu</span>
+                    @elseif ($capWarn)
+                        <span class="badge bg-warn-soft text-warn">Hampir penuh · Sisa {{ $capacity['remaining'] }} slot</span>
+                    @else
+                        <span class="text-muted">Sisa {{ $capacity['remaining'] }} slot</span>
+                    @endif
+                </div>
+                <div class="mt-2 h-2 overflow-hidden rounded-full bg-sand-dark" role="progressbar" aria-valuenow="{{ $capacity['used'] }}" aria-valuemin="0" aria-valuemax="{{ $capacity['max'] }}">
+                    <div @class(['h-full rounded-full transition-all', 'bg-danger' => $capFull, 'bg-warn' => $capWarn, 'bg-olive-700' => ! $capFull && ! $capWarn]) style="width: {{ $capPercent }}%"></div>
+                </div>
+            </div>
 
             <form class="relative mb-4 lg:hidden">
                 <x-icon name="search" class="absolute top-1/2 left-4 size-4 -translate-y-1/2 text-muted" />
@@ -61,6 +82,7 @@
                     @foreach ($items as $item)
                         <x-food-row :item="$item" />
                     @endforeach
+                    <p class="pt-1 text-xs text-muted">Menampilkan {{ $items->count() }} bahan di kulkas · Kapasitas terpakai {{ $capacity['used'] }}/{{ $capacity['max'] }}</p>
                 </div>
 
                 {{-- Desktop --}}
@@ -88,7 +110,7 @@
                             @endforeach
                         </tbody>
                     </table>
-                    <p class="mt-3 text-xs text-muted">Menampilkan {{ $items->count() }} bahan</p>
+                    <p class="mt-3 text-xs text-muted">Menampilkan {{ $items->count() }} bahan di kulkas · Kapasitas terpakai {{ $capacity['used'] }}/{{ $capacity['max'] }}</p>
                 </div>
             @endif
             </div>

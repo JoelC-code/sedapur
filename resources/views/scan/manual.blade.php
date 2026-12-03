@@ -10,6 +10,18 @@
         <div class="mb-4">@include('partials.status')</div>
     @endif
 
+    @if (! $editing && isset($capacity))
+        @if ($capacity['remaining'] === 0)
+            <p role="alert" class="mb-4 rounded-2xl bg-danger-soft px-4 py-3 text-xs font-semibold text-danger">
+                Kapasitas kulkas sudah penuh ({{ $capacity['used'] }}/{{ $capacity['max'] }} bahan). Masak, habiskan, atau keluarkan bahan lama terlebih dahulu.
+            </p>
+        @else
+            <p class="mb-4 rounded-2xl bg-sand px-4 py-2.5 text-xs text-muted">
+                Kapasitas kulkas terpakai <b class="text-ink">{{ $capacity['used'] }}/{{ $capacity['max'] }}</b> · tersisa <b class="text-olive-700">{{ $capacity['remaining'] }} bahan</b>
+            </p>
+        @endif
+    @endif
+
     <form method="POST" action="{{ $editing ? route('fridge.update', $item['id']) : route('fridge.store') }}" class="space-y-4 lg:max-w-2xl" @unless ($editing) data-shelf-life @endunless>
         @csrf
         @if ($editing) @method('PUT') @endif
@@ -77,6 +89,6 @@
             @endif
         </p>
 
-        <button class="btn-primary w-full lg:w-auto">{{ $editing ? 'Simpan perubahan' : 'Tambah ke kulkas' }}</button>
+        <button class="btn-primary w-full lg:w-auto disabled:cursor-not-allowed disabled:opacity-50" @disabled(! $editing && isset($capacity) && $capacity['remaining'] === 0)>{{ $editing ? 'Simpan perubahan' : 'Tambah ke kulkas' }}</button>
     </form>
 </x-layouts.app>

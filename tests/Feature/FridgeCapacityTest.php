@@ -1,0 +1,150 @@
+<?php
+
+use App\Models\FridgeScan;
+use App\Models\ReceiptScan;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\Client\Request;
+use Illuminate\Support\Facades\Http;
+
+uses(RefreshDatabase::class);
+
+beforeEach(function () {
+    config([
+        'services.supabase.url' => 'https://test.supabase.co',
+        'services.supabase.publishable_key' => 'sb_publishable_test',
+    ]);
+    Http::preventStrayRequests();
+});
+
+it('creates a household with a chosen fridge capacity and lets only the owner update it', function () {
+    Http::fake([
+        'test.supabase.co/rest/v1/households*' => function (Request $request) {
+            if ($request->method() === 'POST') {
+                return Http::response([['id' => 11, 'name' => 'Kos Kenanga', 'fridge_capacity' => 150]], 201);
+            }
+
+            return Http::response([['id' => 11]]);
+        },
+        'test.supabase.co/rest/v1/rpc/household_invite_code' => Http::response(json_encode('KN77GA')),
+    ]);
+
+    $this->withSession(supabaseSession(household: null))
+        ->post('/rumah', ['name' => 'Kos Kenanga', 'fridge_capacity' => '150'])
+        ->assertRedirect(route('dashboard'))
+        ->assertSessionHas('household.fridge_capacity', 150);
+
+    Http::assertSent(fn (Request $request) => $request->method() === 'POST'
+        && $request->data() === ['name' => 'Kos Kenanga', 'fridge_capacity' => 150]);
+
+    $this->withSession(supabaseSession(['id' => 11, 'name' => 'Kos Kenanga', 'invite_code' => 'KN77GA', 'role' => 'owner', 'fridge_capacity' => 150]))
+        ->patch('/rumah/kapasitas', ['fridge_capacity' => '80'])
+        ->assertRedirect(route('household.settings'))
+        ->assertSessionHas('household.fridge_capacity', 80)
+        ->assertSessionHas('status', 'Kapasitas kulkas diperbarui menjadi 80 bahan.');
+
+    $this->withSession(supabaseSession(['id' => 11, 'name' => 'Kos Kenanga', 'invite_code' => null, 'role' => 'member', 'fridge_capacity' => 80]))
+        ->patch('/rumah/kapasitas', ['fridge_capacity' => '200'])
+        ->assertForbidden();
+});
+
+it('shows the used and max capacity on the fridge page regardless of item units', function () {
+    Http::fake([
+        'test.supabase.co/rest/v1/household_members*' => Http::response([]),
+        'test.supabase.co/rest/v1/food_items*' => Http::response([
+            ['id' => 1, 'name' => 'Beras', 'category' => 'kemasan', 'quantity' => 5000, 'unit' => 'g', 'weight_grams' => 5000, 'price' => 70000, 'purchased_at' => '2026-12-01', 'expires_at' => '2027-03-01', 'input_source' => 'manual', 'status' => 'tersedia', 'added_by' => null],
+            ['id' => 2, 'name' => 'Bayam', 'category' => 'sayur', 'quantity' => 2, 'unit' => 'ikat', 'weight_grams' => 300, 'price' => 6000, 'purchased_at' => '2026-12-01', 'expires_at' => '2026-12-05', 'input_source' => 'manual', 'status' => 'tersedia', 'added_by' => null],
+        ]),
+    ]);
+
+    // 5000 g beras + 2 ikat bayam tetap dihitung 2 entri bahan aktif dari kapasitas 150.
+    $this->withSession(supabaseSession(['id' => 1, 'name' => 'Kos Melati', 'invite_code' => 'MLT72K', 'role' => 'owner', 'fridge_capacity' => 150]))
+        ->get('/kulkas')
+        ->assertOk()
+        ->assertSee('Kapasitas kulkas · Terpakai 2/150 bahan')
+        ->assertSee('Menampilkan 2 bahan di kulkas · Kapasitas terpakai 2/150');
+});
+
+it('blocks manual item input when the fridge capacity is already full', function () {
+    Http::fake([
+        'test.supabase.co/rest/v1/households*' => Http::response([[
+            'fridge_capacity' => 2,
+            'food_items' => [['status' => 'tersedia'], ['status' => 'tersedia'], ['status' => 'dimasak']],
+        ]]),
+    ]);
+
+    $this->withSession(supabaseSession(['id' => 1, 'name' => 'Kos Melati', 'invite_code' => 'MLT72K', 'role' => 'owner', 'fridge_capacity' => 2]))
+        ->from('/items/manual')
+        ->post('/kulkas', [
+            'name' => 'Telur ayam',
+            'category' => 'susu_telur',
+            'quantity' => '6',
+            'unit' => 'butir',
+            'purchased_at' => '2026-12-03',
+            'expires_at' => '2026-12-10',
+        ])
+        ->assertRedirect('/items/manual')
+        ->assertSessionHasInput('name', 'Telur ayam')
+        ->assertSessionHas('status', 'Kapasitas kulkas sudah penuh (2/2 bahan). Masak, habiskan, atau keluarkan bahan lama terlebih dahulu.');
+
+    Http::assertNotSent(fn (Request $request) => $request->method() === 'POST' && str_contains($request->url(), '/rest/v1/food_items'));
+});
+
+it('blocks receipt and fridge scan saves when selected items exceed remaining capacity', function () {
+    $usedItems = array_fill(0, 149, ['status' => 'tersedia']);
+
+    Http::fake([
+        'test.supabase.co/rest/v1/households*' => Http::response([[
+            'fridge_capacity' => 150,
+            'food_items' => $usedItems,
+        ]]),
+    ]);
+
+    $receiptScan = ReceiptScan::create([
+        'user_id' => '00000000-0000-4000-8000-00000000000a',
+        'household_id' => 1,
+        'status' => 'completed',
+        'result' => [
+            'store_name' => 'Supermarket',
+            'items' => [
+                ['name' => 'Bayam', 'quantity' => 1, 'unit' => 'ikat', 'unit_price' => 4000, 'total_price' => 4000, 'is_food' => true],
+                ['name' => 'Tahu', 'quantity' => 4, 'unit' => 'buah', 'unit_price' => 1000, 'total_price' => 4000, 'is_food' => true],
+            ],
+        ],
+    ]);
+
+    $fridgeScan = FridgeScan::create([
+        'user_id' => '00000000-0000-4000-8000-00000000000a',
+        'household_id' => 1,
+        'status' => 'completed',
+        'result' => [
+            'items' => [
+                ['name' => 'Tempe', 'quantity' => 1, 'unit' => 'bungkus', 'is_food' => true],
+                ['name' => 'Susu', 'quantity' => 1, 'unit' => 'kotak', 'is_food' => true],
+            ],
+        ],
+    ]);
+
+    $session = supabaseSession(['id' => 1, 'name' => 'Kos Melati', 'invite_code' => 'MLT72K', 'role' => 'owner', 'fridge_capacity' => 150]);
+    $expectedError = 'Kapasitas yang terpakai adalah 149 dari 150. Bahan yang dapat dimasukkan ke dalam kulkas adalah maksimal 1 bahan (kamu memilih 2 bahan).';
+
+    $this->withSession($session)
+        ->from(route('scan.review', $receiptScan))
+        ->post(route('scan.save', $receiptScan), ['items' => [
+            ['selected' => '1', 'name' => 'Bayam', 'quantity' => '1', 'unit_price' => '4000', 'unit' => 'ikat', 'category' => 'sayur', 'purchased_at' => '2026-12-03', 'expires_at' => '2026-12-08'],
+            ['selected' => '1', 'name' => 'Tahu', 'quantity' => '4', 'unit_price' => '1000', 'unit' => 'buah', 'category' => 'lainnya', 'purchased_at' => '2026-12-03', 'expires_at' => '2026-12-10'],
+        ]])
+        ->assertRedirect(route('scan.review', $receiptScan))
+        ->assertSessionHasErrors(['items' => $expectedError])
+        ->assertSessionHasInput('items.0.name', 'Bayam');
+
+    $this->withSession($session)
+        ->from(route('fridge-scan.review', $fridgeScan))
+        ->post(route('fridge-scan.save', $fridgeScan), ['items' => [
+            ['selected' => '1', 'name' => 'Tempe', 'quantity' => '1', 'unit_price' => '0', 'unit' => 'bungkus', 'category' => 'lainnya', 'purchased_at' => '2026-12-03', 'expires_at' => '2026-12-10'],
+            ['selected' => '1', 'name' => 'Susu', 'quantity' => '1', 'unit_price' => '0', 'unit' => 'kotak', 'category' => 'susu_telur', 'purchased_at' => '2026-12-03', 'expires_at' => '2026-12-10'],
+        ]])
+        ->assertRedirect(route('fridge-scan.review', $fridgeScan))
+        ->assertSessionHasErrors(['items' => $expectedError]);
+
+    Http::assertNotSent(fn (Request $request) => $request->method() === 'POST' && str_contains($request->url(), '/rest/v1/food_items'));
+});

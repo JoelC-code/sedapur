@@ -10,10 +10,10 @@ use App\Services\SupabaseService;
 use App\Support\DemoData;
 use App\Support\ReceiptPriceNormalizer;
 use App\Support\SupabaseSession;
-use Illuminate\Support\Str;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 
 class FridgeScanController extends Controller
@@ -128,11 +128,24 @@ class FridgeScanController extends Controller
         abort_unless($scan->status === 'completed', 404);
 
         $result = $scan->result ?? [];
+        $sessionCap = (int) (SupabaseSession::household()['fridge_capacity'] ?? 50);
+
+        try {
+            $cap = app(FoodItemService::class)->capacitySummary(
+                (string) SupabaseSession::accessToken(),
+                $this->householdId(),
+                $sessionCap,
+            );
+            $capacity = ['used' => $cap['used'], 'max' => $cap['capacity'], 'remaining' => $cap['remaining']];
+        } catch (SupabaseException) {
+            $capacity = null;
+        }
 
         return view('scan.review', [
             'scan' => $scan,
             'result' => $result,
             'rows' => $result['items'] ?? [],
+            'capacity' => $capacity,
             'units' => FoodItemService::UNITS,
             'categories' => DemoData::CATEGORIES,
             'shelfDays' => FoodItemService::SHELF_DAYS,
@@ -167,11 +180,11 @@ class FridgeScanController extends Controller
 
         $accessToken = SupabaseSession::accessToken();
         $householdId = $this->householdId();
+        $sessionCap = (int) (SupabaseSession::household()['fridge_capacity'] ?? 50);
         abort_if(! is_string($accessToken), 401);
 
         $rows = $scan->result['items'] ?? [];
-        $saved = 0;
-        $failures = [];
+        $payloads = [];
 
         foreach ($validated['items'] as $index => $submitted) {
             if (! is_array($submitted) || ! isset($submitted['selected'])) {
@@ -212,35 +225,64 @@ class FridgeScanController extends Controller
                 ])->withInput();
             }
 
+            $payloads[] = [
+                'household_id' => $householdId,
+                'name' => Str::limit($name, 120, ''),
+                'category' => $category,
+                'quantity' => $quantity,
+                'unit' => $unit,
+                'weight_grams' => $weight,
+                'price' => $price,
+                'purchased_at' => $purchasedAt,
+                'expires_at' => $expiresAt,
+                'input_source' => 'scan_kulkas',
+            ];
+        }
+
+        if ($payloads === []) {
+            return back()->withErrors([
+                'items' => 'Pilih setidaknya satu bahan makanan untuk disimpan.',
+            ])->withInput();
+        }
+
+        try {
+            $cap = app(FoodItemService::class)->capacitySummary($accessToken, $householdId, $sessionCap);
+        } catch (SupabaseException) {
+            return back()->withErrors([
+                'items' => 'Kapasitas kulkas belum dapat diperiksa. Coba lagi sebentar.',
+            ])->withInput();
+        }
+
+        if (count($payloads) > $cap['remaining']) {
+            $message = $cap['remaining'] === 0
+                ? "Kapasitas kulkas sudah penuh ({$cap['used']} dari {$cap['capacity']} bahan). Masak atau keluarkan bahan lama terlebih dahulu."
+                : "Kapasitas yang terpakai adalah {$cap['used']} dari {$cap['capacity']}. Bahan yang dapat dimasukkan ke dalam kulkas adalah maksimal {$cap['remaining']} bahan (kamu memilih ".count($payloads).' bahan).';
+
+            return back()->withErrors(['items' => $message])->withInput();
+        }
+
+        $saved = 0;
+        $failures = [];
+
+        foreach ($payloads as $payload) {
             try {
-                $inserted = $supabase->insert($accessToken, 'food_items', [
-                    'household_id' => $householdId,
-                    'name' => Str::limit($name, 120, ''),
-                    'category' => $category,
-                    'quantity' => $quantity,
-                    'unit' => $unit,
-                    'weight_grams' => $weight,
-                    'price' => $price,
-                    'purchased_at' => $purchasedAt,
-                    'expires_at' => $expiresAt,
-                    'input_source' => 'scan_kulkas',
-                ]);
+                $inserted = $supabase->insert($accessToken, 'food_items', $payload);
 
                 if (! empty($inserted)) {
                     $saved++;
                 } else {
-                    $failures[] = $name;
+                    $failures[] = $payload['name'];
                     Log::warning('Fridge item insert returned no row.', [
                         'scan_id' => $scan->id,
-                        'item' => $name,
+                        'item' => $payload['name'],
                         'household_id' => $householdId,
                     ]);
                 }
             } catch (SupabaseException $e) {
-                $failures[] = $name;
+                $failures[] = $payload['name'];
                 Log::warning('Fridge item insert failed.', [
                     'scan_id' => $scan->id,
-                    'item' => $name,
+                    'item' => $payload['name'],
                     'household_id' => $householdId,
                     'error_code' => $e->errorCode,
                     'status' => $e->status,

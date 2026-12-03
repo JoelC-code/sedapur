@@ -15,6 +15,19 @@
         </div>
         <input name="name" value="{{ old('name') }}" class="input mt-3 bg-white" placeholder="Kos Melati Lt. 2" maxlength="80" aria-label="Nama rumah" required>
         @error('name') <p class="mt-1.5 text-xs font-medium text-danger">{{ $message }}</p> @enderror
+
+        <div class="mt-3">
+            <label for="fridge_capacity" class="block text-xs font-semibold text-muted">Kapasitas maksimal kulkas (jumlah bahan)</label>
+            <div class="mt-1.5 flex flex-wrap gap-1.5" data-choice>
+                @foreach ($presets ?? [20 => 'Mini · 20', 50 => '1 Pintu · 50', 100 => '2 Pintu · 100', 150 => 'Besar · 150'] as $val => $label)
+                    <button type="button" data-capacity-preset="{{ $val }}" @class(['chip bg-white text-xs', 'is-active' => (int) old('fridge_capacity', $defaultCapacity ?? 50) === $val])>{{ $label }}</button>
+                @endforeach
+            </div>
+            <input id="fridge_capacity" name="fridge_capacity" type="number" min="1" max="1000" step="1" inputmode="numeric"
+                   value="{{ old('fridge_capacity', $defaultCapacity ?? 50) }}" class="input mt-2 bg-white" required>
+            @error('fridge_capacity') <p class="mt-1.5 text-xs font-medium text-danger">{{ $message }}</p> @enderror
+        </div>
+
         <button class="btn-primary mt-3 w-full">Buat rumah</button>
     </form>
 

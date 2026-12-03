@@ -295,6 +295,16 @@ document.addEventListener("input", (event) => {
     output.textContent = range.value === range.max ? `${amount} (habis)` : amount;
 });
 
+// Pilihan preset kapasitas kulkas ([data-capacity-preset="50"]).
+document.addEventListener("click", (event) => {
+    const preset = event.target.closest("[data-capacity-preset]");
+    if (!preset) return;
+    const input = preset.closest("form")?.elements?.fridge_capacity;
+    if (input) {
+        input.value = preset.dataset.capacityPreset;
+    }
+});
+
 // Daftarkan service worker untuk instalasi PWA, cache aset build, dan halaman offline.
 if ("serviceWorker" in navigator) {
     window.addEventListener("load", () => {

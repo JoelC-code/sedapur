@@ -19,6 +19,9 @@ beforeEach(function () {
         'test.supabase.co/rest/v1/household_members*' => Http::response([
             ['user_id' => '00000000-0000-4000-8000-00000000000a', 'role' => 'owner', 'joined_at' => '2026-11-12T08:00:00+00:00', 'profiles' => ['full_name' => 'Hans Vere Liem']],
         ]),
+        'test.supabase.co/rest/v1/households*' => Http::response([
+            ['fridge_capacity' => 50, 'food_items' => []],
+        ]),
         'test.supabase.co/rest/v1/food_items*' => Http::response([['id' => 21]], 201),
     ]);
 });
@@ -131,7 +134,7 @@ it('saves a checked food item to the household fridge as a scanned item', functi
         && $request['name'] === 'Bayam hijau'
         && $request['price'] === 6000
         && $request['input_source'] === 'scan_struk');
-    Http::assertSentCount(1);
+    Http::assertSentCount(2);
 });
 
 it('never sends non-food or unchecked items', function () {

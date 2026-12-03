@@ -33,7 +33,7 @@ it('loads the household of a returning member through the Data API with their to
     $this->withSession(supabaseSession(household: null))->get('/')
         ->assertOk()
         ->assertSee('Kos Melati')
-        ->assertSessionHas('household', ['id' => 7, 'name' => 'Kos Melati', 'invite_code' => null, 'role' => 'member']);
+        ->assertSessionHas('household', ['id' => 7, 'name' => 'Kos Melati', 'invite_code' => null, 'role' => 'member', 'fridge_capacity' => 50]);
 
     Http::assertNotSent(fn (Request $request) => str_contains($request->url(), 'household_invite_code'));
 
@@ -50,7 +50,7 @@ it('creates a household and makes the creator its owner', function () {
 
     $this->withSession(supabaseSession(household: null))->post('/rumah', ['name' => '  Kos Mawar  '])
         ->assertRedirect(route('dashboard'))
-        ->assertSessionHas('household', ['id' => 9, 'name' => 'Kos Mawar', 'invite_code' => 'AB23CD', 'role' => 'owner']);
+        ->assertSessionHas('household', ['id' => 9, 'name' => 'Kos Mawar', 'invite_code' => 'AB23CD', 'role' => 'owner', 'fridge_capacity' => 50]);
 
     Http::assertSent(fn (Request $request) => $request->method() === 'POST'
         && $request->data() === ['name' => 'Kos Mawar']
@@ -67,7 +67,7 @@ it('joins a household with an invite code typed into six boxes', function () {
 
     $this->withSession(supabaseSession(household: null))->post('/rumah/gabung', ['kode' => ['a', 'b', '2', '3', 'c', 'd']])
         ->assertRedirect(route('dashboard'))
-        ->assertSessionHas('household', ['id' => 9, 'name' => 'Kos Mawar', 'invite_code' => null, 'role' => 'member']);
+        ->assertSessionHas('household', ['id' => 9, 'name' => 'Kos Mawar', 'invite_code' => null, 'role' => 'member', 'fridge_capacity' => 50]);
 
     Http::assertSent(fn (Request $request) => str_contains(urldecode($request->url()), 'household_id=eq.9'));
 
