@@ -66,9 +66,16 @@ class ProcessReceiptScan implements ShouldQueue
                 $unitPrice = (int) round($lineTotal / $quantity);
             }
 
+            $unit = ReceiptPriceNormalizer::unit($item['unit'] ?? 'buah');
+
+            // "1 500 ml x 7.000": ukuran kemasan kadang terbaca sebagai jumlah, sehingga totalnya melebihi total struk.
+            if ($result['total'] > 0 && in_array($unit, ['g', 'ml'], true) && $quantity * $unitPrice > $result['total']) {
+                $unitPrice = (int) round($unitPrice / $quantity);
+            }
+
             $category = (string) ($item['category'] ?? 'lainnya');
             $item['quantity'] = $quantity;
-            $item['unit'] = ReceiptPriceNormalizer::unit($item['unit'] ?? 'buah');
+            $item['unit'] = $unit;
             $item['unit_price'] = $unitPrice;
             $item['total_price'] = ReceiptPriceNormalizer::lineTotal($quantity, $unitPrice);
             $item['category'] = array_key_exists($category, DemoData::CATEGORIES) ? $category : 'lainnya';

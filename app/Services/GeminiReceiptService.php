@@ -52,6 +52,9 @@ Rules:
    (eggs -> butir, leafy greens -> ikat, milk carton -> kotak,
    bottled drinks -> botol, canned food -> kaleng, snacks/noodles -> bungkus,
    weighed produce or meat -> kg). Use "buah" only if nothing fits.
+   A size printed in the product line (e.g. "1 500 ml x 7,000" or "Teh 350ml")
+   is the package size, not the quantity: quantity is the number of packages
+   (here 1) and unit is the package (botol, kotak, bungkus or kaleng).
 6. Prices must be numeric, without currency symbols.
    For a receipt line written as <quantity> <unit> x <unit price>,
    set the fields to the parsed quantity, normalized unit, numeric unit price,
