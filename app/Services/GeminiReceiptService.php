@@ -62,6 +62,9 @@ Rules:
    printed and quantity is 1, use it for both unit_price and total_price.
    Discount lines ("DISC", "POTONGAN", negative amounts) are not items.
 7. Distinguish food products from non-food products.
+   is_food means a grocery ingredient or packaged product to store at home.
+   Ready-to-eat restaurant or fast food (e.g. es teh, nasi goreng, ayam
+   goreng, burger, combo or "paket" meals) is not food here: set is_food false.
    For food items set "category" to exactly one of: {{CATEGORIES}}.
    Drinks, snacks and packaged products -> kemasan. Use "lainnya" if none fit.
 8. Do not treat the receipt's total as an item's price.
