@@ -18,6 +18,10 @@ Route::middleware('supabase.guest')->controller(AuthController::class)->group(fu
     Route::post('/masuk', 'login')->middleware('throttle:6,1')->name('login.store');
     Route::get('/daftar', 'showRegister')->name('register');
     Route::post('/daftar', 'register')->middleware('throttle:6,1')->name('register.store');
+});
+
+// Lupa kata sandi: terbuka juga untuk user yang sedang masuk (dari "Lupa kata sandi lama?").
+Route::controller(AuthController::class)->group(function () {
     Route::get('/lupa-sandi', 'showForgotPassword')->name('password.request');
     Route::post('/lupa-sandi', 'sendResetLink')->middleware('throttle:3,1')->name('password.email');
     Route::get('/atur-ulang-sandi', 'showResetPassword')->name('password.reset');
@@ -77,7 +81,13 @@ Route::middleware('supabase.auth')->group(function () {
         Route::get('/riwayat', 'activity')->name('activity.index');
         Route::get('/rumah', 'householdSettings')->name('household.settings');
         Route::patch('/rumah/profil', [HouseholdController::class, 'updateProfile'])->name('profile.update');
+        Route::patch('/rumah/pengingat', [HouseholdController::class, 'updateEmailReminders'])->name('profile.reminders');
+        Route::get('/akun/kata-sandi', [AuthController::class, 'editPassword'])->name('password.edit');
+        Route::put('/akun/kata-sandi', [AuthController::class, 'changePassword'])->middleware('throttle:6,1')->name('password.change');
         Route::patch('/rumah/kapasitas', [HouseholdController::class, 'updateCapacity'])->name('household.capacity');
+        Route::post('/rumah/pilih/{household}', [HouseholdController::class, 'switch'])->whereNumber('household')->name('household.switch');
+        Route::post('/rumah/kulkas', [HouseholdController::class, 'storeFridge'])->name('household.fridges.store');
+        Route::delete('/rumah/kulkas/{fridge}', [HouseholdController::class, 'destroyFridge'])->whereNumber('fridge')->name('household.fridges.destroy');
         Route::delete('/rumah/anggota/{userId}', [HouseholdController::class, 'removeMember'])->whereUuid('userId')->name('household.members.destroy');
         Route::delete('/rumah/keluar', [HouseholdController::class, 'leave'])->name('household.leave');
         Route::get('/items/manual', [PageController::class, 'manualInput'])->name('scan.manual');

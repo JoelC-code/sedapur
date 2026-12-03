@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Exceptions\SupabaseException;
+use App\Http\Requests\ChangePasswordRequest;
 use App\Http\Requests\ForgotPasswordRequest;
 use App\Http\Requests\LoginRequest;
 use App\Http\Requests\RegisterRequest;
@@ -83,7 +84,7 @@ class AuthController extends Controller
             return back()->withInput()->withErrors(['email' => $this->message($e)]);
         }
 
-        return back()->with('status', 'Kalau email itu terdaftar, link atur ulang kata sandi sudah dikirim. Cek juga folder Spam.');
+        return back()->withInput()->with('status', 'Jika email terdaftar, link reset sudah dikirim. Cek juga folder Spam.');
     }
 
     /**
@@ -95,7 +96,7 @@ class AuthController extends Controller
         $tokenHash = $request->query('token_hash');
 
         if (! is_string($tokenHash) || $tokenHash === '') {
-            return redirect()->route('password.request')->withErrors(['email' => 'Link atur ulang tidak lengkap. Minta link baru di sini.']);
+            return redirect()->route('password.request')->withErrors(['email' => 'Link tidak valid. Minta link baru.']);
         }
 
         return view('auth.reset-password', ['tokenHash' => $tokenHash]);
@@ -108,7 +109,7 @@ class AuthController extends Controller
         } catch (SupabaseException $e) {
             $message = $e->errorCode === 'connection_failed'
                 ? $this->message($e)
-                : 'Link atur ulang sudah kedaluwarsa atau sudah dipakai. Minta link baru.';
+                : 'Link sudah kedaluwarsa atau terpakai. Minta link baru.';
 
             return redirect()->route('password.request')->withErrors(['email' => $message]);
         }
@@ -128,7 +129,43 @@ class AuthController extends Controller
             // Kata sandi sudah berganti; gagal logout sesi lama tidak menggagalkan reset.
         }
 
-        return redirect()->route('login')->with('status', 'Kata sandi sudah diganti. Silakan masuk dengan kata sandi baru.');
+        // Kalau reset dibuka dari browser yang masih masuk, sesi lokal itu ikut dihapus.
+        SupabaseSession::clear();
+        $request->session()->invalidate();
+        $request->session()->regenerateToken();
+
+        return redirect()->route('login')->with('status', 'Kata sandi diganti. Silakan masuk.');
+    }
+
+    public function editPassword(): View
+    {
+        return view('auth.change-password');
+    }
+
+    /**
+     * Kata sandi lama dicek dengan login ulang; sesi baru itu dipakai untuk mengganti kata sandi,
+     * jadi tidak kena aturan "login baru-baru ini" dari Supabase.
+     */
+    public function changePassword(ChangePasswordRequest $request): RedirectResponse
+    {
+        try {
+            $session = $this->supabase->signInWithPassword((string) SupabaseSession::user()['email'], $request->validated('current_password'));
+        } catch (SupabaseException $e) {
+            $message = $e->errorCode === 'invalid_credentials' ? 'Kata sandi lama salah.' : $this->message($e);
+
+            return back()->withErrors(['current_password' => $message]);
+        }
+
+        try {
+            $this->supabase->updatePassword((string) $session['access_token'], $request->validated('password'));
+            SupabaseSession::store($session);
+        } catch (SupabaseException $e) {
+            return back()->withErrors(['password' => $this->message($e)]);
+        }
+
+        $request->session()->regenerate();
+
+        return redirect()->route('household.settings')->with('status', 'Kata sandi diganti.');
     }
 
     /**

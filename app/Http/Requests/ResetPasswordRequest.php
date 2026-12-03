@@ -28,7 +28,7 @@ class ResetPasswordRequest extends FormRequest
     public function messages(): array
     {
         return [
-            'token_hash.required' => 'Link atur ulang tidak lengkap. Buka lagi link dari email.',
+            'token_hash.required' => 'Link tidak valid. Buka lagi link dari email.',
             'password.required' => 'Kata sandi baru wajib diisi.',
             'password.min' => 'Kata sandi minimal 8 karakter.',
             'password.max' => 'Kata sandi maksimal 72 karakter.',
