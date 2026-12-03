@@ -91,7 +91,7 @@ class TkpiService
             $query->where(function (Builder $query) use ($isPostgres, $like, $word): void {
                 $query->whereRaw("nama_bahan {$like} ?", ['%' . addcslashes($word, '\\%_') . '%']);
 
-                if ($isPostgres) {
+                if ($isPostgres && mb_strlen($word) >= 4) {
                     $query->orWhereRaw('word_similarity(?, nama_bahan) >= ?', [$word, self::MIN_WORD_SIMILARITY]);
                 }
             });
