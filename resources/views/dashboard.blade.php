@@ -86,17 +86,32 @@
                     <h2 class="font-bold">Menu hari ini</h2>
                     <a href="{{ route('menu.index') }}" class="text-xs font-semibold text-brand">Mingguan</a>
                 </div>
-                <div class="grid grid-cols-1 gap-2 lg:grid-cols-3">
-                    @foreach ($todayMenu as $waktu => $meal)
-                        <a href="{{ $meal['recipe_id'] ? route('recipes.show', $meal['recipe_id']) : route('menu.index') }}" class="flex items-center gap-3 rounded-2xl bg-sand p-3 hover:bg-sand-dark">
-                            <span class="min-w-0 flex-1">
-                                <span class="stat-label">{{ $waktu }} · {{ $meal['kalori'] }} kkal</span>
-                                <span class="block truncate text-sm font-semibold">{{ $meal['nama'] }}</span>
+                @if ($todayMenu)
+                    <div class="grid grid-cols-1 gap-2 lg:grid-cols-3">
+                        @foreach ($todayMenu as $waktu => $meal)
+                            <a href="{{ $meal['recipe_id'] ? route('recipes.show', $meal['recipe_id']) : route('menu.index') }}" class="flex items-center gap-3 rounded-2xl bg-sand p-3 hover:bg-sand-dark">
+                                <span class="min-w-0 flex-1">
+                                    <span class="stat-label">{{ $waktu }} · {{ $meal['kalori'] }} kkal</span>
+                                    <span class="block truncate text-sm font-semibold">{{ $meal['nama'] }}</span>
+                                </span>
+                                <x-icon name="chevron-right" class="size-4 text-muted lg:hidden" />
+                            </a>
+                        @endforeach
+                    </div>
+                @else
+                    <div class="flex items-center justify-between gap-3 rounded-2xl bg-sand p-4">
+                        <div class="flex min-w-0 items-center gap-3">
+                            <span class="grid size-9 shrink-0 place-items-center rounded-xl bg-white text-ai">
+                                <x-icon name="sparkles" class="size-4" />
                             </span>
-                            <x-icon name="chevron-right" class="size-4 text-muted lg:hidden" />
-                        </a>
-                    @endforeach
-                </div>
+                            <div class="min-w-0">
+                                <p class="text-sm font-bold">Menu minggu ini belum disusun</p>
+                                <p class="truncate text-xs text-muted">Buat jadwal makan 7 hari otomatis dari isi kulkasmu.</p>
+                            </div>
+                        </div>
+                        <a href="{{ route('menu.index') }}" class="btn-soft btn-sm shrink-0">Susun menu</a>
+                    </div>
+                @endif
             </section>
 
             {{-- Lainnya (HP) --}}
@@ -106,7 +121,7 @@
                     @foreach ([
                         ['nutrition.index', 'flame', 'Gizi & kalori', D::number($nutrition['konsumsi']['hari_ini']).' kkal hari ini', 'text-brand'],
                         ['waste.index', 'chart', 'Food waste', D::rupiah($waste['terbuang']).' bulan ini', 'text-danger'],
-                        ['activity.index', 'history', 'Riwayat', '12 aktivitas hari ini', 'text-olive-700'],
+                        ['activity.index', 'history', 'Riwayat', $activitySummary, 'text-olive-700'],
                         ['household.settings', 'users', 'Rumah', count($household['members']).' anggota', 'text-info'],
                     ] as [$route, $icon, $label, $desc, $color])
                         <a href="{{ route($route) }}" class="card-sand hover:bg-sand-dark">

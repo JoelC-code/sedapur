@@ -97,6 +97,25 @@ class SupabaseService
     }
 
     /**
+     * INSERT banyak baris sekaligus lewat Data API sebagai user dalam satu request HTTP.
+     *
+     * @param  list<array<string, mixed>>  $rows
+     * @return list<array<string, mixed>>
+     */
+    public function insertMany(string $accessToken, string $table, array $rows, string $columns = '*'): array
+    {
+        if ($rows === []) {
+            return [];
+        }
+
+        $result = $this->send(fn (PendingRequest $http) => $http->withToken($accessToken)
+            ->withHeaders(['Prefer' => 'return=representation'])
+            ->post($this->url("/rest/v1/{$table}?select=".urlencode($columns)), array_values($rows)));
+
+        return is_array($result) ? $result : [];
+    }
+
+    /**
      * UPDATE lewat Data API sebagai user; mengembalikan jumlah baris yang benar-benar berubah
      * (0 berarti RLS menolak atau barisnya tidak ada).
      *

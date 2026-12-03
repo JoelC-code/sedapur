@@ -8,6 +8,7 @@ use App\Services\ConsumptionService;
 use App\Services\FoodItemService;
 use App\Services\FoodWasteService;
 use App\Services\FridgeNutritionService;
+use App\Services\MealPlanService;
 use App\Services\WasteSummaryService;
 use App\Support\DemoData;
 use App\Support\HouseholdMembers;
@@ -28,6 +29,8 @@ class PageController extends Controller
         $items = $this->availableItems();
         $expiring = $items->filter(fn ($i) => $i['sisa_hari'] !== null && $i['sisa_hari'] <= 3)->values();
         $waste = $this->wasteSummary();
+        $activities = $this->recentActivities(null, 4);
+        $recentCount = array_sum(array_map(fn (array $group): int => count($group['items']), $activities));
 
         return view('dashboard', [
             'user' => $this->currentUser(),
@@ -40,9 +43,10 @@ class PageController extends Controller
                 'terbuang_short' => str_replace('.', ',', round($waste['terbuang'] / 1000, 1)).'rb',
             ],
             'waste' => $waste,
-            'todayMenu' => DemoData::todayMenu(),
+            'todayMenu' => $this->todayMenu(),
             'nutrition' => $this->nutritionSummary(),
-            'activities' => $this->recentActivities(null, 4),
+            'activities' => $activities,
+            'activitySummary' => $recentCount > 0 ? $recentCount.' aktivitas terbaru' : 'Lihat aktivitas kulkas',
         ]);
     }
 
@@ -54,11 +58,6 @@ class PageController extends Controller
             'units' => FoodItemService::UNITS,
             'shelfDays' => FoodItemService::SHELF_DAYS,
         ]);
-    }
-
-    public function menu(): View
-    {
-        return view('menu.index', ['plan' => DemoData::weekPlan()]);
     }
 
     public function nutrition(Request $request): View
@@ -138,6 +137,23 @@ class PageController extends Controller
         }
 
         return ['konsumsi' => $consumption, 'kulkas' => $fridge];
+    }
+
+    /**
+     * Menu hari ini dari jadwal mingguan rumah aktif, atau null bila belum disusun.
+     *
+     * @return array<string, array<string, mixed>>|null
+     */
+    private function todayMenu(): ?array
+    {
+        try {
+            return app(MealPlanService::class)->todayMeals(
+                (string) SupabaseSession::accessToken(),
+                (int) SupabaseSession::household()['id'],
+            );
+        } catch (SupabaseException) {
+            return null;
+        }
     }
 
     /**

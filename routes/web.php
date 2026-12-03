@@ -5,6 +5,7 @@ use App\Http\Controllers\ConsumptionController;
 use App\Http\Controllers\FridgeController;
 use App\Http\Controllers\FridgeScanController;
 use App\Http\Controllers\HouseholdController;
+use App\Http\Controllers\MealPlanController;
 use App\Http\Controllers\PageController;
 use App\Http\Controllers\ReceiptScanController;
 use App\Http\Controllers\RecipeController;
@@ -43,7 +44,11 @@ Route::middleware('supabase.auth')->group(function () {
             Route::patch('/kulkas/{item}/status', 'updateStatus')->whereNumber('item')->name('fridge.status');
         });
 
-        Route::get('/menu', 'menu')->name('menu.index');
+        Route::controller(MealPlanController::class)->group(function () {
+            Route::get('/menu', 'index')->name('menu.index');
+            Route::post('/menu/buat', 'generate')->middleware('throttle:6,1')->name('menu.generate');
+            Route::post('/menu/belanja', 'syncShopping')->name('menu.shopping');
+        });
         Route::controller(RecipeController::class)->group(function () {
             Route::get('/resep', 'index')->name('recipes.index');
             Route::post('/resep/buat', 'generate')->middleware('throttle:6,1')->name('recipes.generate');

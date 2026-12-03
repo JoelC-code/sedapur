@@ -1,4 +1,4 @@
-<x-layouts.app title="Daftar belanja" active="shopping.index">
+<x-layouts.app title="Daftar belanja" active="shopping.index" :shopping-badge="$shoppingBadge ?? null">
     @if (session('status'))
         <div class="mb-4">@include('partials.status')</div>
     @endif
@@ -57,8 +57,14 @@
                 </p>
             </div>
             <div class="rounded-[20px] bg-olive-100 p-4">
-                <p class="flex items-center gap-2 text-sm font-bold">Bahan resep otomatis masuk <span class="badge bg-sand-dark text-muted">Segera hadir</span></p>
-                <p class="mt-1 text-xs text-muted">Bahan yang belum ada di kulkas dari resep di menu minggu ini ditambahkan ke daftar ini.</p>
+                <p class="flex items-center gap-2 text-sm font-bold">Bahan resep otomatis masuk <span class="badge bg-ok-soft text-olive-700">Aktif</span></p>
+                <p class="mt-1 text-xs text-muted">Bahan yang belum ada di kulkas dari resep di menu minggu ini otomatis ditambahkan ke daftar ini.</p>
+                <form method="POST" action="{{ route('menu.shopping') }}" class="mt-3">
+                    @csrf
+                    <button class="btn-soft btn-sm w-full" data-loading-label="Menyinkronkan…">
+                        <x-icon name="refresh" class="size-3.5" /> Sinkronkan dari menu minggu ini
+                    </button>
+                </form>
             </div>
         </aside>
     </div>

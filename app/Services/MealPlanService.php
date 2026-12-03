@@ -1,0 +1,407 @@
+<?php
+
+namespace App\Services;
+
+use Illuminate\Support\Carbon;
+use RuntimeException;
+
+/**
+ * Rencana menu mingguan per rumah (public.meal_plans + public.meal_plan_items),
+ * terhubung ke public.recipes dan otomatis memasukkan bahan yang belum ada di kulkas
+ * ke daftar belanja bersama (public.shopping_list_items).
+ */
+class MealPlanService
+{
+    public const MEAL_TIMES = ['pagi', 'siang', 'malam'];
+
+    private const SELECT = 'id,week_start,expiring_count,created_at,updated_at,meal_plan_items(id,recipe_id,meal_date,meal_time,title,calories,priority_ingredients)';
+
+    public function __construct(
+        private SupabaseService $supabase,
+        private GeminiMealPlanService $gemini,
+        private RecipeService $recipes,
+        private ShoppingListService $shoppingList,
+    ) {}
+
+    public function resolveWeekStart(?string $weekQuery): Carbon
+    {
+        if (is_string($weekQuery) && preg_match('/^\d{4}-\d{2}-\d{2}$/', $weekQuery)) {
+            try {
+                return Carbon::createFromFormat('Y-m-d', $weekQuery, 'Asia/Jakarta')
+                    ->startOfDay()
+                    ->startOfWeek(Carbon::MONDAY);
+            } catch (\Throwable) {
+                // Jatuh ke minggu berjalan bila tanggal tidak valid.
+            }
+        }
+
+        return Carbon::today('Asia/Jakarta')->startOfWeek(Carbon::MONDAY);
+    }
+
+    /**
+     * Ambil rencana menu satu minggu untuk rumah aktif, atau null bila belum dibuat.
+     *
+     * @return array<string, mixed>|null
+     */
+    public function forWeek(string $accessToken, int $householdId, Carbon $weekStart): ?array
+    {
+        $monday = $weekStart->copy()->startOfDay()->startOfWeek(Carbon::MONDAY);
+
+        $rows = $this->supabase->select($accessToken, 'meal_plans', [
+            'select' => self::SELECT,
+            'household_id' => "eq.{$householdId}",
+            'week_start' => 'eq.'.$monday->toDateString(),
+        ]);
+
+        if (! isset($rows[0])) {
+            return null;
+        }
+
+        return $this->toViewPlan($rows[0], $monday);
+    }
+
+    /**
+     * Jadwal makan hari ini (pagi, siang, malam) untuk kartu Beranda, atau null bila minggu ini belum disusun.
+     *
+     * @return array<string, array{nama: string, kalori: int, recipe_id: int|null, prioritas: list<string>}>|null
+     */
+    public function todayMeals(string $accessToken, int $householdId): ?array
+    {
+        $today = Carbon::today('Asia/Jakarta');
+        $plan = $this->forWeek($accessToken, $householdId, $today->copy()->startOfWeek(Carbon::MONDAY));
+
+        if ($plan === null) {
+            return null;
+        }
+
+        $found = collect($plan['days'])->firstWhere('is_today', true) ?? ($plan['days'][0] ?? null);
+
+        return $found ? $found['meals'] : null;
+    }
+
+    /**
+     * Buat (atau buat ulang) menu 7 hari dengan Gemini, simpan resep & jadwalnya, lalu otomatis
+     * tambahkan bahan yang belum ada di kulkas ke daftar belanja bersama.
+     *
+     * @param  list<array<string, mixed>>  $fridgeItems
+     * @return array{plan_id: int, recipes_count: int, shopping_added: int}
+     */
+    public function generateForWeek(string $accessToken, int $householdId, Carbon $weekStart, array $fridgeItems): array
+    {
+        $monday = $weekStart->copy()->startOfDay()->startOfWeek(Carbon::MONDAY);
+        $generated = $this->gemini->generateWeeklyPlan($fridgeItems, $monday);
+
+        $existing = $this->supabase->select($accessToken, 'meal_plans', [
+            'select' => 'id',
+            'household_id' => "eq.{$householdId}",
+            'week_start' => 'eq.'.$monday->toDateString(),
+        ]);
+
+        if (isset($existing[0]['id'])) {
+            $oldPlanId = (int) $existing[0]['id'];
+
+            // Hapus resep lama dari menu minggu ini yang belum disimpan user agar daftar resep tidak menumpuk.
+            $this->supabase->delete($accessToken, 'recipes', [
+                'household_id' => "eq.{$householdId}",
+                'meal_plan_id' => "eq.{$oldPlanId}",
+                'is_saved' => 'eq.false',
+            ]);
+
+            $this->supabase->delete($accessToken, 'meal_plans', [
+                'id' => "eq.{$oldPlanId}",
+                'household_id' => "eq.{$householdId}",
+            ]);
+        }
+
+        $expiringCount = count(array_filter(
+            $fridgeItems,
+            fn (array $item): bool => ($item['sisa_hari'] ?? null) !== null && (int) $item['sisa_hari'] <= 3,
+        ));
+
+        $planRow = $this->supabase->insert($accessToken, 'meal_plans', [
+            'household_id' => $householdId,
+            'week_start' => $monday->toDateString(),
+            'expiring_count' => $expiringCount,
+        ], 'id');
+
+        $planId = (int) ($planRow['id'] ?? 0);
+
+        if ($planId <= 0) {
+            throw new RuntimeException('Menu mingguan belum bisa disimpan.');
+        }
+
+        $recipePayloads = array_map(fn (array $recipe): array => [
+            'household_id' => $householdId,
+            'meal_plan_id' => $planId,
+            'name' => $recipe['name'],
+            'description' => $recipe['description'] !== '' ? $recipe['description'] : null,
+            'steps' => $recipe['steps'],
+            'servings' => $recipe['servings'],
+            'cook_minutes' => $recipe['cook_minutes'],
+            'calories_per_serving' => $recipe['calories_per_serving'],
+            'protein_per_serving' => $recipe['protein_per_serving'],
+            'carbs_per_serving' => $recipe['carbs_per_serving'],
+            'fat_per_serving' => $recipe['fat_per_serving'],
+            'is_ai_generated' => true,
+            'is_saved' => false,
+        ], $generated['recipes']);
+
+        $insertedRecipes = $this->supabase->insertMany($accessToken, 'recipes', $recipePayloads, 'id');
+
+        $recipeIdsByIndex = [];
+        $ingredientPayloads = [];
+
+        foreach ($generated['recipes'] as $idx => $recipe) {
+            $recipeId = (int) ($insertedRecipes[$idx]['id'] ?? 0);
+
+            if ($recipeId <= 0) {
+                continue;
+            }
+
+            $recipeIdsByIndex[$idx] = $recipeId;
+
+            foreach ($recipe['ingredients'] as $sortOrder => $ingredient) {
+                $ingredientPayloads[] = [
+                    'recipe_id' => $recipeId,
+                    'household_id' => $householdId,
+                    'name' => $ingredient['name'],
+                    'amount_text' => $ingredient['amount_text'],
+                    'quantity' => $ingredient['quantity'],
+                    'unit' => $ingredient['unit'],
+                    'grams' => $ingredient['grams'],
+                    'sort_order' => $sortOrder,
+                ];
+            }
+        }
+
+        $this->supabase->insertMany($accessToken, 'recipe_ingredients', $ingredientPayloads, 'id');
+
+        $mealItemPayloads = [];
+
+        foreach ($generated['schedule'] as $slot) {
+            $recipeIdx = $slot['recipe_index'];
+            $recipe = $generated['recipes'][$recipeIdx];
+            $mealDate = $monday->copy()->addDays($slot['day_offset'])->toDateString();
+
+            $mealItemPayloads[] = [
+                'meal_plan_id' => $planId,
+                'household_id' => $householdId,
+                'recipe_id' => $recipeIdsByIndex[$recipeIdx] ?? null,
+                'meal_date' => $mealDate,
+                'meal_time' => $slot['meal_time'],
+                'title' => $recipe['name'],
+                'calories' => (int) round((float) $recipe['calories_per_serving']),
+                'priority_ingredients' => $this->priorityIngredientsFor($recipe['ingredients'], $fridgeItems),
+            ];
+        }
+
+        $this->supabase->insertMany($accessToken, 'meal_plan_items', $mealItemPayloads, 'id');
+
+        $allIngredients = [];
+        foreach ($generated['recipes'] as $recipe) {
+            foreach ($recipe['ingredients'] as $ingredient) {
+                $allIngredients[] = $ingredient;
+            }
+        }
+
+        $shoppingAdded = $this->syncIngredientsToShoppingList($accessToken, $householdId, $allIngredients, $fridgeItems);
+
+        return [
+            'plan_id' => $planId,
+            'recipes_count' => count($recipeIdsByIndex),
+            'shopping_added' => $shoppingAdded,
+        ];
+    }
+
+    /**
+     * Sinkronkan ulang bahan resep menu minggu tertentu yang saat ini belum tersedia di kulkas ke daftar belanja.
+     *
+     * @param  list<array<string, mixed>>  $fridgeItems
+     * @return int|null null bila minggu tersebut belum punya menu
+     */
+    public function syncWeekMissingToShoppingList(string $accessToken, int $householdId, Carbon $weekStart, array $fridgeItems): ?int
+    {
+        $monday = $weekStart->copy()->startOfDay()->startOfWeek(Carbon::MONDAY);
+
+        $plans = $this->supabase->select($accessToken, 'meal_plans', [
+            'select' => 'id,meal_plan_items(recipe_id)',
+            'household_id' => "eq.{$householdId}",
+            'week_start' => 'eq.'.$monday->toDateString(),
+        ]);
+
+        if (! isset($plans[0])) {
+            return null;
+        }
+
+        $recipeIds = array_values(array_unique(array_filter(array_map(
+            fn (array $item): int => (int) ($item['recipe_id'] ?? 0),
+            is_array($plans[0]['meal_plan_items'] ?? null) ? $plans[0]['meal_plan_items'] : [],
+        ))));
+
+        if ($recipeIds === []) {
+            return 0;
+        }
+
+        $ingredientRows = $this->supabase->select($accessToken, 'recipe_ingredients', [
+            'select' => 'name,quantity,unit',
+            'household_id' => "eq.{$householdId}",
+            'recipe_id' => 'in.('.implode(',', $recipeIds).')',
+        ]);
+
+        return $this->syncIngredientsToShoppingList($accessToken, $householdId, $ingredientRows, $fridgeItems);
+    }
+
+    /**
+     * @param  list<array<string, mixed>>  $ingredients
+     * @param  list<array<string, mixed>>  $fridgeItems
+     */
+    private function syncIngredientsToShoppingList(string $accessToken, int $householdId, array $ingredients, array $fridgeItems): int
+    {
+        $aggregated = [];
+
+        foreach ($ingredients as $ingredient) {
+            $name = trim((string) ($ingredient['name'] ?? ''));
+
+            if ($name === '' || $this->recipes->matchFridgeItem($name, $fridgeItems) !== null) {
+                continue;
+            }
+
+            $key = mb_strtolower($name);
+            $unit = in_array($ingredient['unit'] ?? '', FoodItemService::UNITS, true) ? (string) $ingredient['unit'] : 'buah';
+            $qty = max(0.01, round((float) ($ingredient['quantity'] ?? 1), 2));
+
+            if (! isset($aggregated[$key])) {
+                $aggregated[$key] = ['name' => $name, 'quantity' => $qty, 'unit' => $unit];
+            } elseif ($aggregated[$key]['unit'] === $unit) {
+                $aggregated[$key]['quantity'] = round($aggregated[$key]['quantity'] + $qty, 2);
+            }
+        }
+
+        if ($aggregated === []) {
+            return 0;
+        }
+
+        $existingUnchecked = array_filter(
+            $this->shoppingList->forHousehold($accessToken, $householdId),
+            fn (array $item): bool => ! $item['dicentang'],
+        );
+
+        $toInsert = [];
+
+        foreach ($aggregated as $missing) {
+            $alreadyListed = false;
+            $needle = mb_strtolower($missing['name']);
+
+            foreach ($existingUnchecked as $existing) {
+                $haystack = mb_strtolower(trim((string) $existing['nama']));
+                if ($haystack !== '' && ($haystack === $needle || str_contains($haystack, $needle) || str_contains($needle, $haystack))) {
+                    $alreadyListed = true;
+                    break;
+                }
+            }
+
+            if ($alreadyListed) {
+                continue;
+            }
+
+            $toInsert[] = [
+                'household_id' => $householdId,
+                'name' => $missing['name'],
+                'quantity' => $missing['quantity'],
+                'unit' => $missing['unit'],
+            ];
+        }
+
+        if ($toInsert === []) {
+            return 0;
+        }
+
+        $inserted = $this->supabase->insertMany($accessToken, 'shopping_list_items', $toInsert, 'id');
+
+        return count($inserted);
+    }
+
+    /**
+     * @param  list<array<string, mixed>>  $ingredients
+     * @param  list<array<string, mixed>>  $fridgeItems
+     * @return list<string>
+     */
+    private function priorityIngredientsFor(array $ingredients, array $fridgeItems): array
+    {
+        $names = [];
+
+        foreach ($ingredients as $ingredient) {
+            $match = $this->recipes->matchFridgeItem((string) ($ingredient['name'] ?? ''), $fridgeItems);
+
+            if ($match !== null && ($match['sisa_hari'] ?? null) !== null && (int) $match['sisa_hari'] <= 3) {
+                $names[] = (string) $match['nama'];
+            }
+        }
+
+        return array_slice(array_values(array_unique($names)), 0, 3);
+    }
+
+    /**
+     * @param  array<string, mixed>  $row
+     * @return array<string, mixed>
+     */
+    private function toViewPlan(array $row, Carbon $monday): array
+    {
+        $itemsByKey = [];
+
+        foreach (is_array($row['meal_plan_items'] ?? null) ? $row['meal_plan_items'] : [] as $item) {
+            if (! is_array($item)) {
+                continue;
+            }
+
+            $date = (string) ($item['meal_date'] ?? '');
+            $time = (string) ($item['meal_time'] ?? '');
+            $itemsByKey["{$date}:{$time}"] = $item;
+        }
+
+        $days = [];
+        $totalWeekCalories = 0;
+
+        foreach (range(0, 6) as $offset) {
+            $date = $monday->copy()->addDays($offset);
+            $dateKey = $date->toDateString();
+            $meals = [];
+
+            foreach (self::MEAL_TIMES as $time) {
+                $slot = $itemsByKey["{$dateKey}:{$time}"] ?? null;
+                $calories = (int) ($slot['calories'] ?? 0);
+                $totalWeekCalories += $calories;
+                $priorities = is_array($slot['priority_ingredients'] ?? null)
+                    ? array_values(array_filter(array_map('strval', $slot['priority_ingredients'])))
+                    : [];
+
+                $meals[$time] = [
+                    'nama' => (string) ($slot['title'] ?? 'Belum dijadwalkan'),
+                    'kalori' => $calories,
+                    'recipe_id' => isset($slot['recipe_id']) && (int) $slot['recipe_id'] > 0 ? (int) $slot['recipe_id'] : null,
+                    'prioritas' => $priorities,
+                ];
+            }
+
+            $days[] = [
+                'date' => $date,
+                'is_today' => $date->isSameDay(Carbon::today('Asia/Jakarta')),
+                'meals' => $meals,
+            ];
+        }
+
+        $updatedAt = isset($row['updated_at'])
+            ? Carbon::parse((string) $row['updated_at'])->timezone('Asia/Jakarta')
+            : Carbon::now('Asia/Jakarta');
+
+        return [
+            'id' => (int) ($row['id'] ?? 0),
+            'mulai' => $monday,
+            'selesai' => $monday->copy()->addDays(6),
+            'expiring_count' => (int) ($row['expiring_count'] ?? 0),
+            'dibuat_label' => 'Disusun '.$updatedAt->translatedFormat('D, H:i'),
+            'rata_kalori' => (int) round($totalWeekCalories / 7),
+            'days' => $days,
+        ];
+    }
+}

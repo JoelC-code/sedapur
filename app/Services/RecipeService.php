@@ -10,7 +10,7 @@ use Illuminate\Support\Str;
  */
 class RecipeService
 {
-    private const SELECT = 'id,name,description,steps,servings,cook_minutes,calories_per_serving,protein_per_serving,carbs_per_serving,fat_per_serving,is_ai_generated,is_saved,created_at,recipe_ingredients(id,name,amount_text,quantity,unit,grams,sort_order)';
+    private const SELECT = 'id,meal_plan_id,name,description,steps,servings,cook_minutes,calories_per_serving,protein_per_serving,carbs_per_serving,fat_per_serving,is_ai_generated,is_saved,created_at,recipe_ingredients(id,name,amount_text,quantity,unit,grams,sort_order)';
 
     private const FALLBACK_SERVING_GRAMS = 250.0;
 
@@ -36,6 +36,13 @@ class RecipeService
             'name' => $search !== '' ? "ilike.*{$search}*" : null,
             'order' => 'created_at.desc',
         ]));
+
+        if ($search === '') {
+            $rows = array_values(array_filter(
+                $rows,
+                fn (array $row): bool => ($row['meal_plan_id'] ?? null) === null || (bool) ($row['is_saved'] ?? false),
+            ));
+        }
 
         return array_map(fn (array $row): array => $this->toViewRecipe($row, $fridgeItems), $rows);
     }
@@ -248,7 +255,7 @@ class RecipeService
      * @param  list<array<string, mixed>>  $fridgeItems
      * @return array<string, mixed>|null
      */
-    private function matchFridgeItem(string $ingredientName, array $fridgeItems): ?array
+    public function matchFridgeItem(string $ingredientName, array $fridgeItems): ?array
     {
         $needle = mb_strtolower(trim($ingredientName));
 
@@ -263,7 +270,15 @@ class RecipeService
                 continue;
             }
 
-            if ($haystack === $needle || str_contains($haystack, $needle) || str_contains($needle, $haystack)) {
+            if ($haystack === $needle) {
+                return $item;
+            }
+
+            if (mb_strlen($needle) >= 4 && str_contains($haystack, $needle)) {
+                return $item;
+            }
+
+            if (mb_strlen($haystack) >= 4 && str_contains($needle, $haystack)) {
                 return $item;
             }
         }

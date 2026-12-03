@@ -1,0 +1,236 @@
+<?php
+
+use Illuminate\Http\Client\Request;
+use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\Http;
+
+beforeEach(function () {
+    config([
+        'services.supabase.url' => 'https://test.supabase.co',
+        'services.supabase.publishable_key' => 'sb_publishable_test',
+        'services.gemini.key' => 'gemini-test-key',
+        'services.gemini.model' => 'gemini-3.5-flash-lite',
+    ]);
+    Http::preventStrayRequests();
+    Carbon::setTestNow('2026-12-03 12:00:00');
+});
+
+afterEach(fn () => Carbon::setTestNow());
+
+it('shows the empty weekly menu state and week navigation when no plan exists yet', function () {
+    Http::fake([
+        'test.supabase.co/rest/v1/household_members*' => Http::response([]),
+        'test.supabase.co/rest/v1/food_items*' => Http::response([
+            [
+                'id' => 1,
+                'name' => 'Bayam',
+                'category' => 'sayur',
+                'quantity' => 2,
+                'initial_quantity' => 2,
+                'unit' => 'ikat',
+                'weight_grams' => 300,
+                'price' => 6000,
+                'purchased_at' => '2026-12-01',
+                'expires_at' => '2026-12-04',
+                'input_source' => 'manual',
+                'status' => 'tersedia',
+                'added_by' => null,
+            ],
+        ]),
+        'test.supabase.co/rest/v1/meal_plans*' => Http::response([]),
+    ]);
+
+    $this->withSession(supabaseSession())
+        ->get('/menu')
+        ->assertOk()
+        ->assertSee('Susun menu 7 hari dari isi kulkasmu')
+        ->assertSee('1 bahan tersedia di kulkas · 1 bahan segera kedaluwarsa')
+        ->assertSee('minggu=2026-11-23', false)
+        ->assertSee('minggu=2026-12-07', false);
+});
+
+it('displays the weekly schedule on /menu and today meals on dashboard when a plan exists', function () {
+    $items = [];
+    foreach (range(0, 6) as $offset) {
+        $date = Carbon::parse('2026-11-30')->addDays($offset)->toDateString();
+        $items[] = ['id' => $offset * 3 + 1, 'recipe_id' => 10, 'meal_date' => $date, 'meal_time' => 'pagi', 'title' => 'Dadar bayam', 'calories' => 310, 'priority_ingredients' => ['Bayam']];
+        $items[] = ['id' => $offset * 3 + 2, 'recipe_id' => 11, 'meal_date' => $date, 'meal_time' => 'siang', 'title' => 'Soto ayam kampung', 'calories' => 520, 'priority_ingredients' => []];
+        $items[] = ['id' => $offset * 3 + 3, 'recipe_id' => 12, 'meal_date' => $date, 'meal_time' => 'malam', 'title' => 'Tumis tahu', 'calories' => 380, 'priority_ingredients' => []];
+    }
+
+    $planPayload = [[
+        'id' => 5,
+        'week_start' => '2026-11-30',
+        'expiring_count' => 2,
+        'created_at' => '2026-12-01T01:00:00+00:00',
+        'updated_at' => '2026-12-01T01:00:00+00:00',
+        'meal_plan_items' => $items,
+    ]];
+
+    Http::fake([
+        'test.supabase.co/rest/v1/household_members*' => Http::response([]),
+        'test.supabase.co/rest/v1/food_items*' => Http::response([]),
+        'test.supabase.co/rest/v1/activity_logs*' => Http::response([]),
+        'test.supabase.co/rest/v1/food_waste*' => Http::response([]),
+        'test.supabase.co/rest/v1/consumption*' => Http::response([]),
+        'test.supabase.co/rest/v1/meal_plans*' => Http::response($planPayload),
+    ]);
+
+    $this->withSession(supabaseSession())
+        ->get('/menu')
+        ->assertOk()
+        ->assertSee('Dadar bayam')
+        ->assertSee('Soto ayam kampung')
+        ->assertSee('Mendahulukan 2 bahan hampir kedaluwarsa')
+        ->assertSee(route('recipes.show', 10), false);
+
+    $this->withSession(supabaseSession())
+        ->get('/')
+        ->assertOk()
+        ->assertSeeInOrder(['Menu hari ini', 'Dadar bayam', 'Soto ayam kampung', 'Tumis tahu']);
+});
+
+it('generates a 7-day meal plan with Gemini and auto-adds missing ingredients to the shopping list without duplicates', function () {
+    $geminiJson = json_encode([
+        'recipes' => [
+            [
+                'key' => 'r1',
+                'name' => 'Telur dadar bayam',
+                'description' => 'Habiskan bayam yang hampir layu.',
+                'servings' => 2,
+                'cook_minutes' => 15,
+                'calories_per_serving' => 320,
+                'protein_per_serving' => 18,
+                'carbs_per_serving' => 8,
+                'fat_per_serving' => 22,
+                'ingredients' => [
+                    ['name' => 'Bayam', 'amount_text' => '1 ikat', 'quantity' => 1, 'unit' => 'ikat', 'grams' => 150],
+                    ['name' => 'Telur ayam', 'amount_text' => '2 butir', 'quantity' => 2, 'unit' => 'butir', 'grams' => 120],
+                    ['name' => 'Daun bawang', 'amount_text' => '1 ikat', 'quantity' => 1, 'unit' => 'ikat', 'grams' => 30],
+                ],
+                'steps' => ['Cuci bayam.', 'Kocok telur.', 'Masak hingga matang.'],
+            ],
+            [
+                'key' => 'r2',
+                'name' => 'Sup tahu bawang',
+                'description' => 'Sup hangat malam hari.',
+                'servings' => 2,
+                'cook_minutes' => 20,
+                'calories_per_serving' => 280,
+                'protein_per_serving' => 15,
+                'carbs_per_serving' => 12,
+                'fat_per_serving' => 14,
+                'ingredients' => [
+                    ['name' => 'Tahu putih', 'amount_text' => '4 buah', 'quantity' => 4, 'unit' => 'buah', 'grams' => 200],
+                    ['name' => 'Daun bawang', 'amount_text' => '1 ikat', 'quantity' => 1, 'unit' => 'ikat', 'grams' => 30],
+                    ['name' => 'Wortel', 'amount_text' => '2 buah', 'quantity' => 2, 'unit' => 'buah', 'grams' => 150],
+                ],
+                'steps' => ['Didihkan air.', 'Masukkan wortel dan tahu.', 'Taburi daun bawang.'],
+            ],
+        ],
+        'schedule' => [
+            ['day_offset' => 0, 'meal_time' => 'pagi', 'recipe_key' => 'r1'],
+            ['day_offset' => 0, 'meal_time' => 'siang', 'recipe_key' => 'r2'],
+        ],
+    ], JSON_UNESCAPED_UNICODE);
+
+    Http::fake([
+        'generativelanguage.googleapis.com/*' => Http::response([
+            'candidates' => [[
+                'content' => ['parts' => [['text' => $geminiJson]]],
+            ]],
+        ]),
+        'test.supabase.co/rest/v1/food_items*' => Http::response([
+            [
+                'id' => 1,
+                'name' => 'Bayam segar',
+                'category' => 'sayur',
+                'quantity' => 2,
+                'initial_quantity' => 2,
+                'unit' => 'ikat',
+                'weight_grams' => 300,
+                'price' => 6000,
+                'purchased_at' => '2026-12-01',
+                'expires_at' => '2026-12-04',
+                'input_source' => 'manual',
+                'status' => 'tersedia',
+                'added_by' => null,
+            ],
+        ]),
+        'test.supabase.co/rest/v1/meal_plans*' => function (Request $request) {
+            if ($request->method() === 'GET') {
+                return Http::response([]);
+            }
+
+            return Http::response([['id' => 77]], 201);
+        },
+        'test.supabase.co/rest/v1/recipes*' => Http::response([['id' => 101], ['id' => 102]], 201),
+        'test.supabase.co/rest/v1/recipe_ingredients*' => Http::response([['id' => 1]], 201),
+        'test.supabase.co/rest/v1/meal_plan_items*' => Http::response(array_map(fn (int $i) => ['id' => $i], range(1, 21)), 201),
+        'test.supabase.co/rest/v1/shopping_list_items*' => function (Request $request) {
+            if ($request->method() === 'GET') {
+                // Wortel sudah ada di daftar belanja yang belum dicentang, jadi tidak boleh diduplikasi.
+                return Http::response([
+                    ['id' => 9, 'name' => 'Wortel', 'quantity' => 2, 'unit' => 'buah', 'is_checked' => false, 'created_at' => '2026-12-03T01:00:00+00:00'],
+                ]);
+            }
+
+            return Http::response(array_map(fn (int $i) => ['id' => $i], range(1, count($request->data()))), 201);
+        },
+    ]);
+
+    $this->withSession(supabaseSession())
+        ->post('/menu/buat', ['week_start' => '2026-11-30'])
+        ->assertRedirect(route('menu.index', ['minggu' => '2026-11-30']))
+        ->assertSessionHas('status', 'Menu 7 hari berhasil disusun dengan AI. 3 bahan yang belum ada di kulkas otomatis masuk ke daftar belanja.');
+
+    // Pastikan 21 slot makan tersimpan sekaligus.
+    Http::assertSent(fn (Request $request) => $request->method() === 'POST'
+        && str_contains($request->url(), '/rest/v1/meal_plan_items')
+        && count($request->data()) === 21
+        && $request->data()[0]['priority_ingredients'] === ['Bayam segar']);
+
+    // Bayam sudah ada di kulkas, Wortel sudah ada di daftar belanja -> yang masuk hanya Telur ayam, Daun bawang (digabung 2 ikat), dan Tahu putih.
+    Http::assertSent(function (Request $request): bool {
+        if ($request->method() !== 'POST' || ! str_contains($request->url(), '/rest/v1/shopping_list_items')) {
+            return false;
+        }
+
+        $rows = $request->data();
+
+        return count($rows) === 3
+            && $rows[0]['name'] === 'Telur ayam' && $rows[0]['quantity'] === 2.0
+            && $rows[1]['name'] === 'Daun bawang' && $rows[1]['quantity'] === 2.0 && $rows[1]['unit'] === 'ikat'
+            && $rows[2]['name'] === 'Tahu putih' && $rows[2]['quantity'] === 4.0;
+    });
+});
+
+it('syncs newly missing weekly menu ingredients into the shopping list on demand', function () {
+    Http::fake([
+        'test.supabase.co/rest/v1/food_items*' => Http::response([]),
+        'test.supabase.co/rest/v1/meal_plans*' => Http::response([[
+            'id' => 77,
+            'meal_plan_items' => [
+                ['recipe_id' => 101],
+                ['recipe_id' => 102],
+            ],
+        ]]),
+        'test.supabase.co/rest/v1/recipe_ingredients*' => Http::response([
+            ['name' => 'Bawang merah', 'quantity' => 5, 'unit' => 'buah'],
+            ['name' => 'Kecap manis', 'quantity' => 1, 'unit' => 'botol'],
+        ]),
+        'test.supabase.co/rest/v1/shopping_list_items*' => function (Request $request) {
+            if ($request->method() === 'GET') {
+                return Http::response([]);
+            }
+
+            return Http::response([['id' => 1], ['id' => 2]], 201);
+        },
+    ]);
+
+    $this->withSession(supabaseSession())
+        ->from(route('shopping.index'))
+        ->post('/menu/belanja')
+        ->assertRedirect(route('shopping.index'))
+        ->assertSessionHas('status', '2 bahan dari menu minggu ini yang belum ada di kulkas ditambahkan ke daftar belanja.');
+});

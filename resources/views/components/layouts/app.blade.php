@@ -1,4 +1,4 @@
-@props(['title' => null, 'active' => null, 'bare' => false])
+@props(['title' => null, 'active' => null, 'bare' => false, 'shoppingBadge' => null])
 @php
     $user = ['nama' => $authUser['name'] ?? '', 'role' => $authHousehold['role'] ?? 'member'];
     $household = ['nama' => $authHousehold['name'] ?? ''];
@@ -6,7 +6,7 @@
         ['dashboard', 'Beranda', 'home', null],
         ['fridge.index', 'Kulkas', 'fridge', null],
         ['menu.index', 'Menu & resep', 'book', null],
-        ['shopping.index', 'Belanja', 'cart', 4],
+        ['shopping.index', 'Belanja', 'cart', $shoppingBadge ?: null],
         ['nutrition.index', 'Gizi & kalori', 'flame', null],
         ['waste.index', 'Food waste', 'chart', null],
         ['activity.index', 'Riwayat', 'history', null],
