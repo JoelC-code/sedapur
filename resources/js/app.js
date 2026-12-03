@@ -225,6 +225,24 @@ document.addEventListener("submit", (event) => {
     }
 });
 
+// Review scan: bar kapasitas mengikuti kulkas yang dipilih di "Simpan di".
+document.querySelector("[data-capacity-select]")?.addEventListener("change", (event) => {
+    const bar = document.querySelector("[data-capacity-bar]");
+    const option = event.target.selectedOptions[0];
+    const perFridge = JSON.parse(option?.dataset.capacity || "null");
+    const cap = perFridge ?? JSON.parse(bar?.dataset.total || "null");
+    if (!bar || !cap) return;
+    const full = cap.remaining === 0;
+    bar.querySelector("[data-capacity-name]").textContent = perFridge ? option.textContent.trim() : "semua kulkas";
+    bar.querySelector("[data-capacity-used]").textContent = `${cap.used}/${cap.max}`;
+    bar.querySelector("[data-capacity-note]").textContent = full ? "Penuh — kurangi isi kulkas dulu" : `Dapat dimasukkan maks. ${cap.remaining} bahan`;
+    bar.classList.toggle("bg-danger-soft", full);
+    bar.classList.toggle("text-danger", full);
+    bar.classList.toggle("font-semibold", full);
+    bar.classList.toggle("bg-sand", !full);
+    bar.classList.toggle("text-ink", !full);
+});
+
 // Kembali lewat tombol Back (bfcache): form boleh dikirim lagi, layar "Memproses foto" dibuang.
 window.addEventListener("pageshow", () => {
     document.querySelectorAll("[data-scan-loading]").forEach((el) => el.remove());

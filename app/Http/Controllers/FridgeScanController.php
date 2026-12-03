@@ -151,6 +151,12 @@ class FridgeScanController extends Controller
             'result' => $result,
             'rows' => $result['items'] ?? [],
             'capacity' => $capacity,
+            'fridgeCapacities' => rescue(fn () => app(FoodItemService::class)->fridgeCapacities(
+                (string) SupabaseSession::accessToken(), $this->householdId(),
+            ), [], false),
+            'photoUrl' => $scan->image_path ? rescue(fn () => app(SupabaseService::class)->createSignedUrl(
+                (string) SupabaseSession::accessToken(), 'fridge-photos', $scan->image_path, 600,
+            ), null, false) : null,
             'units' => FoodItemService::UNITS,
             'categories' => DemoData::CATEGORIES,
             'shelfDays' => FoodItemService::SHELF_DAYS,

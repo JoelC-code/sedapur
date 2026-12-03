@@ -86,6 +86,35 @@ class FoodItemService
     }
 
     /**
+     * Kapasitas tiap kulkas rumah dalam satu request, untuk bar kapasitas yang mengikuti pilihan "Simpan di".
+     *
+     * @return array<int, array{used: int, max: int, remaining: int}>
+     */
+    public function fridgeCapacities(string $accessToken, int $householdId): array
+    {
+        $rows = $this->supabase->select($accessToken, 'households', [
+            'select' => 'food_items(status,fridge_id),fridges(id,capacity)',
+            'id' => "eq.{$householdId}",
+        ]);
+
+        $used = [];
+        foreach ($rows[0]['food_items'] ?? [] as $item) {
+            if (($item['status'] ?? '') === 'tersedia' && isset($item['fridge_id'])) {
+                $used[(int) $item['fridge_id']] = ($used[(int) $item['fridge_id']] ?? 0) + 1;
+            }
+        }
+
+        $capacities = [];
+        foreach ($rows[0]['fridges'] ?? [] as $fridge) {
+            $max = max(1, (int) ($fridge['capacity'] ?? 1));
+            $count = $used[(int) $fridge['id']] ?? 0;
+            $capacities[(int) $fridge['id']] = ['used' => $count, 'max' => $max, 'remaining' => max(0, $max - $count)];
+        }
+
+        return $capacities;
+    }
+
+    /**
      * Bahan di kulkas rumah, paling cepat kedaluwarsa dulu.
      *
      * @param  array<string, string>  $memberNames  user_id => nama, untuk kolom "ditambah oleh"

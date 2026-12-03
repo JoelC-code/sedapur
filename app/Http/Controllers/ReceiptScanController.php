@@ -159,6 +159,13 @@ class ReceiptScanController extends Controller
             'result' => $result,
             'rows' => $rows,
             'capacity' => $capacity,
+            'fridgeCapacities' => rescue(fn () => app(FoodItemService::class)->fridgeCapacities(
+                (string) SupabaseSession::accessToken(), (int) SupabaseSession::household()['id'],
+            ), [], false),
+            // Foto asli lewat tautan sementara dari bucket privat, supaya bacaan AI bisa dibandingkan dengan struknya.
+            'photoUrl' => $scan->image_path ? rescue(fn () => app(SupabaseService::class)->createSignedUrl(
+                (string) SupabaseSession::accessToken(), 'receipts', $scan->image_path, 600,
+            ), null, false) : null,
             // Satuan, kategori dan umur simpan dari sumber yang sama dengan Input manual, agar pilihan di kartu scan selalu cocok dengan validasi save().
             'units' => FoodItemService::UNITS,
             'categories' => DemoData::CATEGORIES,

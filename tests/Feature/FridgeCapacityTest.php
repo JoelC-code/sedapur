@@ -211,3 +211,29 @@ it('blocks manual input into a full fridge even when the household has room', fu
 
     Http::assertNotSent(fn (Request $request) => $request->method() === 'POST' && str_contains($request->url(), '/rest/v1/food_items'));
 });
+
+it('shows the capacity of the fridge chosen in "Simpan di" on the scan review', function () {
+    Http::fake([
+        'test.supabase.co/rest/v1/households*' => Http::response([[
+            'fridge_capacity' => 50,
+            'fridges' => [['id' => 7, 'capacity' => 20], ['id' => 8, 'capacity' => 10]],
+            'food_items' => [
+                ['status' => 'tersedia', 'fridge_id' => 7],
+                ['status' => 'tersedia', 'fridge_id' => 8],
+                ['status' => 'tersedia', 'fridge_id' => 8],
+            ],
+        ]]),
+        'test.supabase.co/rest/v1/fridges*' => Http::response([['id' => 7, 'name' => 'Kulkas lt1', 'capacity' => 20], ['id' => 8, 'name' => 'Kulkas lt2', 'capacity' => 10]]),
+    ]);
+
+    $scan = ReceiptScan::create([
+        'user_id' => '00000000-0000-4000-8000-00000000000a',
+        'household_id' => 1,
+        'status' => 'completed',
+        'result' => ['items' => [['name' => 'Bayam', 'quantity' => 1, 'unit' => 'ikat', 'unit_price' => 4000, 'is_food' => true]]],
+    ]);
+
+    $this->withSession([...supabaseSession(), 'last_fridge_id' => 8])->get(route('scan.review', $scan))
+        ->assertOk()
+        ->assertSeeInOrder(['Kapasitas', 'Kulkas lt2', 'terpakai', '2/10', 'Dapat dimasukkan maks. 8 bahan'], false);
+});

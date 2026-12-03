@@ -52,7 +52,13 @@
         {{-- CHANGED: panel kiri (desktop) berbeda per jenis scan --}}
         <div class="hidden lg:block">
             <div class="sticky top-6 grid place-items-center rounded-3xl bg-sand p-8">
-                @if ($isFridge)
+                @if (! empty($photoUrl))
+                    <a href="{{ $photoUrl }}" target="_blank" rel="noopener" class="block w-full">
+                        <img src="{{ $photoUrl }}" alt="Foto {{ $isFridge ? 'kulkas' : 'struk' }} yang diunggah"
+                            class="max-h-[70vh] w-full rounded-2xl bg-white object-contain shadow-lg">
+                    </a>
+                    <p class="mt-4 text-center text-xs text-muted">Foto asli · tautan sementara dari bucket privat. Klik untuk memperbesar.</p>
+                @elseif ($isFridge)
                     <div class="w-full rounded-2xl bg-white p-4 text-sm shadow-lg">
                         <p class="mb-2 flex items-center gap-2 font-bold">
                             <x-icon name="camera" class="size-4 text-olive-700" /> Terdeteksi di kulkas
@@ -95,24 +101,31 @@
                     {{ $errors->first() }}
                 </p>
             @endif
-            @if (! empty($capacity))
-                <p @class([
+            @php
+                $selectedFridge = ! empty($fridges) ? (string) old('fridge_id', session('last_fridge_id') ?? $fridges[0]['id']) : '';
+                // Bar mengikuti kulkas di "Simpan di" (sama dengan yang dicek saat simpan); tanpa pilihan = semua kulkas.
+                $shownCapacity = $fridgeCapacities[(int) $selectedFridge] ?? $capacity;
+                $shownName = isset($fridgeCapacities[(int) $selectedFridge])
+                    ? collect($fridges)->firstWhere('id', (int) $selectedFridge)['name'] ?? 'kulkas'
+                    : 'semua kulkas';
+            @endphp
+            @if (! empty($shownCapacity))
+                <p data-capacity-bar data-total='@json($capacity)' @class([
                     'mb-2.5 flex flex-wrap items-center justify-between gap-2 rounded-2xl px-3.5 py-2.5 text-xs',
-                    'bg-danger-soft text-danger font-semibold' => $capacity['remaining'] === 0,
-                    'bg-sand text-ink' => $capacity['remaining'] > 0,
+                    'bg-danger-soft text-danger font-semibold' => $shownCapacity['remaining'] === 0,
+                    'bg-sand text-ink' => $shownCapacity['remaining'] > 0,
                 ])>
-                    <span>Kapasitas kulkas terpakai <b>{{ $capacity['used'] }}/{{ $capacity['max'] }}</b></span>
-                    <span>{{ $capacity['remaining'] === 0 ? 'Penuh — kurangi isi kulkas dulu' : 'Dapat dimasukkan maks. '.$capacity['remaining'].' bahan' }}</span>
+                    <span>Kapasitas <span data-capacity-name>{{ $shownName }}</span> terpakai <b data-capacity-used>{{ $shownCapacity['used'] }}/{{ $shownCapacity['max'] }}</b></span>
+                    <span data-capacity-note>{{ $shownCapacity['remaining'] === 0 ? 'Penuh — kurangi isi kulkas dulu' : 'Dapat dimasukkan maks. '.$shownCapacity['remaining'].' bahan' }}</span>
                 </p>
             @endif
             @if (! empty($fridges))
-                @php $selectedFridge = (string) old('fridge_id', session('last_fridge_id') ?? $fridges[0]['id']); @endphp
                 <label class="mb-2.5 flex items-center justify-between gap-3 rounded-2xl bg-sand px-3.5 py-2.5 text-xs">
                     <span class="font-semibold">Simpan di</span>
-                    <select name="fridge_id" class="min-w-0 rounded-[10px] border-0 bg-white px-2.5 py-1.5 text-[13px] font-bold focus:ring-2 focus:ring-olive-700 focus:outline-none">
+                    <select name="fridge_id" data-capacity-select class="min-w-0 rounded-[10px] border-0 bg-white px-2.5 py-1.5 text-[13px] font-bold focus:ring-2 focus:ring-olive-700 focus:outline-none">
                         <option value="">Belum dipilih</option>
                         @foreach ($fridges as $fridge)
-                            <option value="{{ $fridge['id'] }}" @selected($selectedFridge === (string) $fridge['id'])>{{ $fridge['name'] }}</option>
+                            <option value="{{ $fridge['id'] }}" @selected($selectedFridge === (string) $fridge['id']) data-capacity='@json($fridgeCapacities[$fridge['id']] ?? null)'>{{ $fridge['name'] }}</option>
                         @endforeach
                     </select>
                 </label>
