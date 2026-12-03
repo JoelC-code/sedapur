@@ -10,6 +10,7 @@ use App\Http\Requests\RemoveMemberRequest;
 use App\Http\Requests\StoreFridgeRequest;
 use App\Http\Requests\StoreHouseholdRequest;
 use App\Http\Requests\UpdateEmailRemindersRequest;
+use App\Http\Requests\UpdateFridgeRequest;
 use App\Http\Requests\UpdateHouseholdCapacityRequest;
 use App\Http\Requests\UpdateProfileRequest;
 use App\Services\HouseholdService;
@@ -191,12 +192,25 @@ class HouseholdController extends Controller
     public function storeFridge(StoreFridgeRequest $request): RedirectResponse
     {
         try {
-            $this->households->addFridge((string) SupabaseSession::accessToken(), (int) SupabaseSession::household()['id'], trim($request->validated('name')));
+            $this->households->addFridge((string) SupabaseSession::accessToken(), (int) SupabaseSession::household()['id'], trim($request->validated('name')), (int) $request->validated('capacity'));
         } catch (SupabaseException) {
             return back()->withInput()->with('status', 'Kulkas belum bisa ditambah. Coba lagi.');
         }
 
         return back()->with('status', 'Kulkas ditambah.');
+    }
+
+    public function updateFridge(UpdateFridgeRequest $request, int $fridge): RedirectResponse
+    {
+        try {
+            $updated = $this->households->updateFridgeCapacity((string) SupabaseSession::accessToken(), (int) SupabaseSession::household()['id'], $fridge, (int) $request->validated('capacity'));
+        } catch (SupabaseException) {
+            return back()->with('status', 'Kapasitas belum tersimpan. Coba lagi.');
+        }
+
+        abort_unless($updated, 404);
+
+        return back()->with('status', 'Kapasitas kulkas disimpan.');
     }
 
     public function destroyFridge(DestroyFridgeRequest $request, int $fridge): RedirectResponse

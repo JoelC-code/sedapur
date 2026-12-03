@@ -60,7 +60,9 @@
 
                 <div class="mt-3 border-t border-line pt-3">
                     <p class="stat-label">Kapasitas maksimal kulkas</p>
-                    @if ($user['role'] === 'owner')
+                    @if ($fridges)
+                        <p class="mt-1 text-sm font-bold">{{ array_sum(array_column($fridges, 'capacity')) }} bahan <span class="text-xs font-normal text-muted">· total semua kulkas, atur per kulkas di bawah</span></p>
+                    @elseif ($user['role'] === 'owner')
                         <form method="POST" action="{{ route('household.capacity') }}" class="mt-2 space-y-2">
                             @csrf
                             @method('PATCH')
@@ -99,7 +101,18 @@
                         @foreach ($fridges as $fridge)
                             <li class="flex items-center gap-3 py-2.5">
                                 <x-icon name="fridge" class="size-4 text-olive-700" />
-                                <span class="flex-1 text-sm font-bold">{{ $fridge['name'] }}</span>
+                                <span class="min-w-0 flex-1 truncate text-sm font-bold">{{ $fridge['name'] }}</span>
+                                @if ($user['role'] === 'owner')
+                                    <form method="POST" action="{{ route('household.fridges.update', $fridge['id']) }}" class="flex items-center gap-1.5">
+                                        @csrf
+                                        @method('PATCH')
+                                        <input name="capacity" type="number" min="1" max="1000" step="1" inputmode="numeric" value="{{ $fridge['capacity'] }}"
+                                               aria-label="Kapasitas {{ $fridge['name'] }}" class="input h-9 w-20 px-2 text-center">
+                                        <button class="btn-soft btn-sm">Simpan</button>
+                                    </form>
+                                @else
+                                    <span class="text-xs text-muted">{{ $fridge['capacity'] }} bahan</span>
+                                @endif
                                 @if ($user['role'] === 'owner')
                                     <form method="POST" action="{{ route('household.fridges.destroy', $fridge['id']) }}" data-confirm="Hapus {{ $fridge['name'] }}? Bahan di dalamnya tetap ada, hanya lokasinya dikosongkan.">
                                         @csrf
@@ -114,10 +127,14 @@
                 @if ($user['role'] === 'owner')
                     <form method="POST" action="{{ route('household.fridges.store') }}" class="mt-3 flex items-center gap-2">
                         @csrf
-                        <input name="name" value="{{ old('name') }}" maxlength="40" required placeholder="Nama kulkas, mis. Freezer" aria-label="Nama kulkas baru" class="input h-10 flex-1">
+                        <input name="name" value="{{ old('name') }}" maxlength="40" required placeholder="Nama kulkas, mis. Freezer" aria-label="Nama kulkas baru" class="input h-10 min-w-0 flex-1">
+                        <input name="capacity" type="number" min="1" max="1000" step="1" inputmode="numeric" required value="{{ old('capacity', 50) }}"
+                               aria-label="Kapasitas kulkas baru" class="input h-10 w-20 px-2 text-center">
                         <button class="btn-primary btn-sm shrink-0">Tambah</button>
                     </form>
+                    <p class="mt-1 text-xs text-muted">Angka = kapasitas maksimal (jumlah bahan).</p>
                     @error('name') <p class="mt-1.5 text-xs font-medium text-danger">{{ $message }}</p> @enderror
+                    @error('capacity') <p class="mt-1.5 text-xs font-medium text-danger">{{ $message }}</p> @enderror
                 @elseif (! $fridges)
                     <p class="mt-2 text-xs text-muted">Belum ada. Owner bisa menambahkannya.</p>
                 @endif

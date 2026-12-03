@@ -88,6 +88,7 @@ Route::middleware('supabase.auth')->group(function () {
         Route::patch('/rumah/kapasitas', [HouseholdController::class, 'updateCapacity'])->name('household.capacity');
         Route::post('/rumah/pilih/{household}', [HouseholdController::class, 'switch'])->whereNumber('household')->name('household.switch');
         Route::post('/rumah/kulkas', [HouseholdController::class, 'storeFridge'])->name('household.fridges.store');
+        Route::patch('/rumah/kulkas/{fridge}', [HouseholdController::class, 'updateFridge'])->whereNumber('fridge')->name('household.fridges.update');
         Route::delete('/rumah/kulkas/{fridge}', [HouseholdController::class, 'destroyFridge'])->whereNumber('fridge')->name('household.fridges.destroy');
         Route::delete('/rumah/anggota/{userId}', [HouseholdController::class, 'removeMember'])->whereUuid('userId')->name('household.members.destroy');
         Route::delete('/rumah/keluar', [HouseholdController::class, 'leave'])->name('household.leave');

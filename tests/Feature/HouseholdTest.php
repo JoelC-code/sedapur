@@ -251,14 +251,32 @@ it('refuses to switch to a household the user is not a member of', function () {
 it('lets the owner add a fridge and forbids members', function () {
     Http::fake(['test.supabase.co/rest/v1/fridges*' => Http::response([['id' => 7]], 201)]);
 
-    $this->withSession(supabaseSession())->from('/rumah')->post('/rumah/kulkas', ['name' => ' Freezer '])
+    $this->withSession(supabaseSession())->from('/rumah')->post('/rumah/kulkas', ['name' => ' Freezer ', 'capacity' => '30'])
         ->assertRedirect('/rumah')
         ->assertSessionHas('status', 'Kulkas ditambah.');
 
-    Http::assertSent(fn (Request $request) => $request->method() === 'POST' && $request->data() === ['household_id' => 1, 'name' => 'Freezer']);
+    Http::assertSent(fn (Request $request) => $request->method() === 'POST' && $request->data() === ['household_id' => 1, 'name' => 'Freezer', 'capacity' => 30]);
 
     $this->withSession(supabaseSession(['id' => 1, 'name' => 'Kos Melati', 'invite_code' => null, 'role' => 'member']))
-        ->post('/rumah/kulkas', ['name' => 'Freezer'])->assertForbidden();
+        ->post('/rumah/kulkas', ['name' => 'Freezer', 'capacity' => '30'])->assertForbidden();
+});
+
+it('lets the owner change the capacity of one fridge and forbids members', function () {
+    Http::fake(['test.supabase.co/rest/v1/fridges*' => Http::response([['id' => 7]])]);
+
+    $this->withSession(supabaseSession())->from('/rumah')->patch('/rumah/kulkas/7', ['capacity' => '25'])
+        ->assertRedirect('/rumah')
+        ->assertSessionHas('status', 'Kapasitas kulkas disimpan.');
+
+    Http::assertSent(fn (Request $request) => $request->method() === 'PATCH'
+        && str_contains(urldecode($request->url()), 'id=eq.7&household_id=eq.1')
+        && $request->data() === ['capacity' => 25]);
+
+    $this->withSession(supabaseSession())->from('/rumah')->patch('/rumah/kulkas/7', ['capacity' => '0'])
+        ->assertSessionHasErrors(['capacity' => 'Kapasitas minimal 1 bahan.']);
+
+    $this->withSession(supabaseSession(['id' => 1, 'name' => 'Kos Melati', 'invite_code' => null, 'role' => 'member']))
+        ->patch('/rumah/kulkas/7', ['capacity' => '25'])->assertForbidden();
 });
 
 it('deletes a fridge of the active household', function () {

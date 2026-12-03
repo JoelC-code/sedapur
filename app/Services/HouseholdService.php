@@ -77,21 +77,30 @@ class HouseholdService
     public function fridges(string $accessToken, int $householdId): array
     {
         $rows = $this->supabase->select($accessToken, 'fridges', [
-            'select' => 'id,name',
+            'select' => 'id,name,capacity',
             'household_id' => "eq.{$householdId}",
             'order' => 'id.asc',
         ]);
 
         return array_values(array_map(
-            fn (array $row): array => ['id' => (int) $row['id'], 'name' => (string) $row['name']],
+            fn (array $row): array => ['id' => (int) $row['id'], 'name' => (string) $row['name'], 'capacity' => (int) ($row['capacity'] ?? self::DEFAULT_CAPACITY)],
             array_filter($rows, fn (mixed $row): bool => is_array($row) && is_numeric($row['id'] ?? null) && is_string($row['name'] ?? null)),
         ));
     }
 
     /** RLS fridges hanya mengizinkan owner menambah. */
-    public function addFridge(string $accessToken, int $householdId, string $name): void
+    public function addFridge(string $accessToken, int $householdId, string $name, int $capacity): void
     {
-        $this->supabase->insert($accessToken, 'fridges', ['household_id' => $householdId, 'name' => $name], 'id');
+        $this->supabase->insert($accessToken, 'fridges', ['household_id' => $householdId, 'name' => $name, 'capacity' => $capacity], 'id');
+    }
+
+    /** RLS fridges hanya mengizinkan owner mengubah; false bila kulkas tidak ditemukan. */
+    public function updateFridgeCapacity(string $accessToken, int $householdId, int $fridgeId, int $capacity): bool
+    {
+        return $this->supabase->update($accessToken, 'fridges', [
+            'id' => "eq.{$fridgeId}",
+            'household_id' => "eq.{$householdId}",
+        ], ['capacity' => $capacity]) > 0;
     }
 
     /** Bahan di kulkas itu tetap ada; fridge_id-nya dikosongkan oleh FK. */

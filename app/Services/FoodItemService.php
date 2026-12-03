@@ -35,13 +35,15 @@ class FoodItemService
 
     /**
      * Ringkasan kapasitas kulkas rumah saat ini (1 bahan berstatus tersedia = 1 slot).
+     * Rumah yang punya kulkas: kapasitas satu kulkas bila $fridgeId diisi, selain itu jumlah kapasitas
+     * semua kulkasnya. Rumah tanpa kulkas memakai households.fridge_capacity.
      *
      * @return array{used: int, capacity: int, remaining: int}
      */
-    public function capacitySummary(string $accessToken, int $householdId, ?int $fallbackCapacity = null): array
+    public function capacitySummary(string $accessToken, int $householdId, ?int $fallbackCapacity = null, ?int $fridgeId = null): array
     {
         $rows = $this->supabase->select($accessToken, 'households', [
-            'select' => 'fridge_capacity,food_items(status)',
+            'select' => 'fridge_capacity,food_items(status,fridge_id),fridges(id,capacity)',
             'id' => "eq.{$householdId}",
         ]);
 
@@ -55,10 +57,25 @@ class FoodItemService
             ? max(1, (int) $rows[0]['fridge_capacity'])
             : $defaultCap;
 
+        $fridgeCapacities = [];
+        foreach (is_array($rows[0]['fridges'] ?? null) ? $rows[0]['fridges'] : [] as $fridge) {
+            if (is_array($fridge) && is_numeric($fridge['id'] ?? null) && is_numeric($fridge['capacity'] ?? null)) {
+                $fridgeCapacities[(int) $fridge['id']] = max(1, (int) $fridge['capacity']);
+            }
+        }
+
+        $isOneFridge = $fridgeId !== null && isset($fridgeCapacities[$fridgeId]);
+        if ($isOneFridge) {
+            $capacity = $fridgeCapacities[$fridgeId];
+        } elseif ($fridgeCapacities !== []) {
+            $capacity = array_sum($fridgeCapacities);
+        }
+
         $foodItems = is_array($rows[0]['food_items'] ?? null) ? $rows[0]['food_items'] : [];
         $used = count(array_filter(
             $foodItems,
-            fn (mixed $item): bool => is_array($item) && ($item['status'] ?? '') === 'tersedia',
+            fn (mixed $item): bool => is_array($item) && ($item['status'] ?? '') === 'tersedia'
+                && (! $isOneFridge || (int) ($item['fridge_id'] ?? 0) === $fridgeId),
         ));
 
         return [

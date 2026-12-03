@@ -149,3 +149,49 @@ it('blocks receipt and fridge scan saves when selected items exceed remaining ca
 
     Http::assertNotSent(fn (Request $request) => $request->method() === 'POST' && str_contains($request->url(), '/rest/v1/food_items'));
 });
+
+it('shows the capacity of the opened fridge and the total of all fridges', function () {
+    Http::fake([
+        'test.supabase.co/rest/v1/household_members*' => Http::response([]),
+        'test.supabase.co/rest/v1/fridges*' => Http::response([['id' => 7, 'name' => 'Kulkas lt1', 'capacity' => 20], ['id' => 8, 'name' => 'Kulkas lt2', 'capacity' => 10]]),
+        'test.supabase.co/rest/v1/food_items*' => Http::response([]),
+        'test.supabase.co/rest/v1/households*' => Http::response([[
+            'fridge_capacity' => 20,
+            'fridges' => [['id' => 7, 'capacity' => 20], ['id' => 8, 'capacity' => 10]],
+            'food_items' => [
+                ['status' => 'tersedia', 'fridge_id' => 7],
+                ['status' => 'tersedia', 'fridge_id' => 8],
+                ['status' => 'tersedia', 'fridge_id' => 8],
+                ['status' => 'dimasak', 'fridge_id' => 8],
+            ],
+        ]]),
+    ]);
+
+    $this->withSession(supabaseSession())->get('/kulkas?kulkas=8')
+        ->assertOk()
+        ->assertSee('Kapasitas Kulkas lt2 · Terpakai 2/10 bahan');
+
+    $this->withSession(supabaseSession())->get('/kulkas')
+        ->assertOk()
+        ->assertSee('Kapasitas semua kulkas · Terpakai 3/30 bahan');
+});
+
+it('blocks manual input into a full fridge even when the household has room', function () {
+    Http::fake([
+        'test.supabase.co/rest/v1/households*' => Http::response([[
+            'fridge_capacity' => 50,
+            'fridges' => [['id' => 7, 'capacity' => 20], ['id' => 8, 'capacity' => 1]],
+            'food_items' => [['status' => 'tersedia', 'fridge_id' => 8]],
+        ]]),
+    ]);
+
+    $this->withSession(supabaseSession())->from('/items/manual')
+        ->post('/kulkas', [
+            'name' => 'Telur ayam', 'category' => 'susu_telur', 'quantity' => '6', 'unit' => 'butir',
+            'purchased_at' => '2026-12-03', 'expires_at' => '2026-12-10', 'fridge_id' => '8',
+        ])
+        ->assertRedirect('/items/manual')
+        ->assertSessionHas('status', 'Kapasitas kulkas sudah penuh (1/1 bahan). Masak, habiskan, atau keluarkan bahan lama terlebih dahulu.');
+
+    Http::assertNotSent(fn (Request $request) => $request->method() === 'POST' && str_contains($request->url(), '/rest/v1/food_items'));
+});
