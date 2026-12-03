@@ -73,11 +73,25 @@ Kembalikan JSON valid dengan struktur persis:
             "fat_per_serving": 22,
             "ingredients": [
                 {
+                    "name": "Bayam",
+                    "amount_text": "1 ikat",
+                    "quantity": 1,
+                    "unit": "ikat",
+                    "grams": 150
+                },
+                {
                     "name": "Telur ayam",
                     "amount_text": "2 butir",
                     "quantity": 2,
                     "unit": "butir",
                     "grams": 120
+                },
+                {
+                    "name": "Bawang putih",
+                    "amount_text": "2 buah",
+                    "quantity": 2,
+                    "unit": "buah",
+                    "grams": 15
                 }
             ],
             "steps": [
@@ -92,7 +106,7 @@ Aturan:
 1. Tulis semua teks dalam bahasa Indonesia yang singkat dan jelas.
 2. Prioritaskan bahan dengan "sisa_hari" paling kecil (<= 3 hari atau negatif).
 3. Gunakan nama bahan di "ingredients" yang konsisten dengan nama di daftar kulkas bila memakai bahan tersebut.
-4. Boleh menambah 1-2 bahan pelengkap umum yang belum ada di kulkas jika memang diperlukan.
+4. Setiap resep WAJIB mencantumkan seluruh bahan utama yang dibutuhkan (minimal 3 sampai 6 bahan per resep), termasuk bahan tambahan yang belum ada di kulkas bila diperlukan oleh masakan tersebut.
 5. Kolom "unit" WAJIB salah satu dari: g, kg, ml, l, butir, buah, ikat, bungkus, botol, kaleng, kotak.
 6. Kolom "quantity" harus angka > 0, "grams" perkiraan berat dalam gram (> 0), "servings" dan "cook_minutes" bilangan bulat > 0.
 7. Perkiraan gizi (calories_per_serving, protein_per_serving, carbs_per_serving, fat_per_serving) per 1 porsi berupa angka >= 0.

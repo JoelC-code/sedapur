@@ -30,6 +30,7 @@ class ShoppingListController extends Controller
 
         return view('shopping.index', [
             'items' => $items,
+            'shoppingBadge' => $items->where('dicentang', false)->count(),
             'units' => FoodItemService::UNITS,
             'loadFailed' => $loadFailed,
             // Untuk filter Realtime di browser. Access token diambil browser sendiri lewat /sesi/token.

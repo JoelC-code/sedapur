@@ -13,6 +13,7 @@ beforeEach(function () {
         'test.supabase.co/rest/v1/activity_logs*' => Http::response([]),
         'test.supabase.co/rest/v1/food_waste*' => Http::response([]),
         'test.supabase.co/rest/v1/consumption*' => Http::response([]),
+        'test.supabase.co/rest/v1/meal_plans*' => Http::response([]),
         'test.supabase.co/rest/v1/shopping_list_items*' => Http::response([]),
         'test.supabase.co/rest/v1/recipes*' => fn ($request) => ($request->data()['id'] ?? null) === 'eq.1'
             ? Http::response([[

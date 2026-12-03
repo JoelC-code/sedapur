@@ -97,6 +97,7 @@ it('refreshes an access token that is about to expire', function () {
         'test.supabase.co/rest/v1/activity_logs*' => Http::response([]),
         'test.supabase.co/rest/v1/food_waste*' => Http::response([]),
         'test.supabase.co/rest/v1/consumption*' => Http::response([]),
+        'test.supabase.co/rest/v1/meal_plans*' => Http::response([]),
     ]);
     $session = supabaseSession();
     $session['supabase']['expires_at'] = time() + 10;

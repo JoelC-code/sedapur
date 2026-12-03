@@ -24,6 +24,7 @@ function per100g(array $overrides = []): array
 it('shows today\'s own consumption from the Data API', function () {
     Http::fake([
         'test.supabase.co/rest/v1/household_members*' => Http::response([]),
+        'test.supabase.co/rest/v1/food_items*' => Http::response([]),
         'test.supabase.co/rest/v1/consumption_daily*' => Http::response([
             ['day' => '2026-11-27', 'calories' => 615.5, 'protein_g' => 48, 'carbs_g' => 27, 'fat_g' => 18],
             ['day' => '2026-11-26', 'calories' => 1800, 'protein_g' => 60, 'carbs_g' => 200, 'fat_g' => 50],
