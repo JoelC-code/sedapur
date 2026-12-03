@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Exceptions\SupabaseException;
+use App\Http\Requests\ClearShoppingListRequest;
 use App\Http\Requests\StoreShoppingItemRequest;
 use App\Http\Requests\UpdateShoppingItemRequest;
 use App\Services\FoodItemService;
@@ -102,5 +103,28 @@ class ShoppingListController extends Controller
         abort_unless($removed, 404);
 
         return redirect()->route('shopping.index')->with('status', 'Item dihapus dari daftar belanja.');
+    }
+
+    public function clear(ClearShoppingListRequest $request): RedirectResponse
+    {
+        $checked = $request->validated('group') === 'checked';
+
+        try {
+            $removed = $this->shoppingList->clearGroup(
+                (string) SupabaseSession::accessToken(),
+                (int) SupabaseSession::household()['id'],
+                $checked,
+            );
+        } catch (SupabaseException) {
+            return back()->with('status', 'Daftar belanja belum bisa dibersihkan. Coba lagi sebentar.');
+        }
+
+        $message = $removed > 0
+            ? ($checked
+                ? "{$removed} item yang sudah dibeli dihapus dari daftar."
+                : "{$removed} item yang perlu dibeli dihapus dari daftar.")
+            : 'Tidak ada item untuk dihapus.';
+
+        return redirect()->route('shopping.index')->with('status', $message);
     }
 }

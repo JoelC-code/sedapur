@@ -34,8 +34,37 @@ function fakeMembersAnd(array $foodItems): void
             ['fridge_capacity' => 50, 'food_items' => []],
         ]),
         'test.supabase.co/rest/v1/food_items*' => Http::sequence($foodItems),
+        'test.supabase.co/rest/v1/fridges*' => Http::response([]),
     ]);
 }
+
+it('filters the fridge page by one fridge of the household', function () {
+    Http::fake([
+        'test.supabase.co/rest/v1/household_members*' => Http::response([]),
+        'test.supabase.co/rest/v1/households*' => Http::response([['fridge_capacity' => 50, 'food_items' => []]]),
+        'test.supabase.co/rest/v1/fridges*' => Http::response([['id' => 7, 'name' => 'Kulkas dapur'], ['id' => 8, 'name' => 'Freezer']]),
+        'test.supabase.co/rest/v1/food_items*' => Http::response([fridgeRow(['fridge_id' => 8])]),
+    ]);
+
+    $this->withSession(supabaseSession())->get('/kulkas?kulkas=8')
+        ->assertOk()
+        ->assertSee('Semua kulkas')
+        ->assertSee('Freezer');
+
+    Http::assertSent(fn (Request $request) => str_contains($request->url(), '/rest/v1/food_items') && $request['fridge_id'] === 'eq.8');
+});
+
+it('ignores a fridge id that is not in this household', function () {
+    Http::fake([
+        'test.supabase.co/rest/v1/household_members*' => Http::response([]),
+        'test.supabase.co/rest/v1/fridges*' => Http::response([['id' => 7, 'name' => 'Kulkas dapur']]),
+        'test.supabase.co/rest/v1/food_items*' => Http::response([]),
+    ]);
+
+    $this->withSession(supabaseSession())->get('/kulkas?kulkas=99')->assertOk();
+
+    Http::assertNotSent(fn (Request $request) => str_contains($request->url(), 'fridge_id='));
+});
 
 it('lists the household fridge from the Data API as the user', function () {
     fakeMembersAnd([Http::response([fridgeRow()])]);

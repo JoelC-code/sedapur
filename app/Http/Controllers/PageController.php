@@ -11,6 +11,7 @@ use App\Services\FridgeNutritionService;
 use App\Services\HouseholdService;
 use App\Services\MealPlanService;
 use App\Services\RecipeService;
+use App\Services\SupabaseService;
 use App\Services\WasteSummaryService;
 use App\Support\DemoData;
 use App\Support\HouseholdMembers;
@@ -65,8 +66,10 @@ class PageController extends Controller
                 (int) SupabaseSession::household()['id'],
                 $sessionCap,
             );
+            $fridges = app(HouseholdService::class)->fridges((string) SupabaseSession::accessToken(), (int) SupabaseSession::household()['id']);
         } catch (SupabaseException) {
             $cap = ['used' => 0, 'capacity' => $sessionCap, 'remaining' => $sessionCap];
+            $fridges = [];
         }
 
         return view('scan.manual', [
@@ -75,6 +78,7 @@ class PageController extends Controller
             'units' => FoodItemService::UNITS,
             'shelfDays' => FoodItemService::SHELF_DAYS,
             'capacity' => ['used' => $cap['used'], 'max' => $cap['capacity'], 'remaining' => $cap['remaining']],
+            'fridges' => $fridges,
         ]);
     }
 
@@ -95,12 +99,26 @@ class PageController extends Controller
         return view('activity.index', ['groups' => $this->recentActivities($action), 'filter' => $action ?? 'semua']);
     }
 
-    public function householdSettings(): View
+    public function householdSettings(SupabaseService $supabase, HouseholdService $households): View
     {
+        $token = (string) SupabaseSession::accessToken();
+        $userId = (string) SupabaseSession::user()['id'];
+
+        try {
+            $profile = $supabase->select($token, 'profiles', ['select' => 'email_reminders', 'id' => "eq.{$userId}"])[0] ?? [];
+            $myHouseholds = $households->allFor($token, $userId);
+            $fridges = $households->fridges($token, (int) SupabaseSession::household()['id']);
+        } catch (SupabaseException) {
+            [$profile, $myHouseholds, $fridges] = [[], [], []];
+        }
+
         return view('household.settings', [
             'user' => $this->currentUser(),
             'household' => $this->currentHousehold(),
             'presets' => HouseholdService::CAPACITY_PRESETS,
+            'emailReminders' => ($profile['email_reminders'] ?? true) !== false,
+            'myHouseholds' => $myHouseholds,
+            'fridges' => $fridges,
         ]);
     }
 

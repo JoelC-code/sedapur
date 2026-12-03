@@ -13,11 +13,14 @@
     </div>
 @endif
 
-@foreach (['Perlu dibeli' => $unchecked, 'Sudah dibeli' => $checked] as $heading => $group)
-    @continue($group->isEmpty())
-    <p class="stat-label mt-5 mb-2">{{ $heading }} · {{ $group->count() }}</p>
+@foreach ([
+    ['heading' => 'Perlu dibeli', 'group' => $unchecked, 'key' => 'unchecked', 'clearLabel' => 'Hapus semua yang perlu dibeli', 'confirm' => 'Hapus semua item di daftar perlu dibeli?'],
+    ['heading' => 'Sudah dibeli', 'group' => $checked, 'key' => 'checked', 'clearLabel' => 'Bersihkan yang sudah dibeli', 'confirm' => 'Hapus semua item yang sudah dibeli?'],
+] as $section)
+    @continue($section['group']->isEmpty())
+    <p class="stat-label mt-5 mb-2">{{ $section['heading'] }} · {{ $section['group']->count() }}</p>
     <ul class="space-y-2">
-        @foreach ($group as $item)
+        @foreach ($section['group'] as $item)
             <li data-item-id="{{ $item['id'] }}" @class(['flex items-center gap-2 rounded-2xl bg-sand py-1.5 pr-2 pl-2', 'opacity-60' => $item['dicentang']])>
                 <form method="POST" action="{{ route('shopping.update', $item['id']) }}" class="flex min-w-0 flex-1">
                     @csrf @method('PATCH')
@@ -40,4 +43,11 @@
             </li>
         @endforeach
     </ul>
+    <form method="POST" action="{{ route('shopping.clear') }}" class="mt-2.5 flex justify-end" data-confirm="{{ $section['confirm'] }}">
+        @csrf @method('DELETE')
+        <input type="hidden" name="group" value="{{ $section['key'] }}">
+        <button class="btn-danger btn-sm w-full sm:w-auto">
+            <x-icon name="trash" class="size-3.5" /> {{ $section['clearLabel'] }}
+        </button>
+    </form>
 @endforeach

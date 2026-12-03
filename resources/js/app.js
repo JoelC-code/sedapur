@@ -260,6 +260,11 @@ document.addEventListener("click", (event) => {
     form.querySelector('[data-macro="fat"]').textContent = `${fmt(Number(form.dataset.fat) * portions)} g`;
 });
 
+// Toggle [data-autosubmit] langsung menyimpan form-nya, tanpa tombol Simpan.
+document.addEventListener("change", (event) => {
+    if (event.target.matches("[data-autosubmit]")) event.target.form.requestSubmit();
+});
+
 // Form tambah bahan [data-shelf-life]: tanggal kedaluwarsa mengikuti perkiraan umur simpan kategori
 // (data-shelf-days) dihitung dari tanggal beli, sampai user mengubah tanggalnya sendiri.
 document.addEventListener("change", (event) => {

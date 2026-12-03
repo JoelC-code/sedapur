@@ -1,6 +1,6 @@
 <x-layouts.guest title="Atur ulang kata sandi">
-    <h2 class="text-2xl font-bold">Buat kata sandi baru</h2>
-    <p class="mt-1 text-sm text-muted">Setelah diganti, semua perangkat yang masih masuk akan dikeluarkan.</p>
+    <h2 class="text-2xl font-bold">Kata sandi baru</h2>
+    <p class="mt-1 text-sm text-muted">Semua perangkat akan keluar setelah disimpan.</p>
 
     <form method="POST" action="{{ route('password.update') }}" class="mt-6 space-y-4">
         @csrf

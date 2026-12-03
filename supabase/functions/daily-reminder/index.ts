@@ -29,7 +29,7 @@ type Member = {
     household_id: number;
     user_id: string;
     households: { name: string } | null;
-    profiles: { full_name: string; last_seen_at: string | null } | null;
+    profiles: { full_name: string; last_seen_at: string | null; email_reminders: boolean } | null;
 };
 
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -145,7 +145,7 @@ Deno.serve(async (request) => {
         db.from("food_items").select("household_id,name,quantity,unit,expires_at")
             .eq("status", "tersedia").not("expires_at", "is", null)
             .lte("expires_at", wibDate(kind === "weekly" ? 7 : 2)).order("expires_at"),
-        db.from("household_members").select("household_id,user_id,households(name),profiles(full_name,last_seen_at)"),
+        db.from("household_members").select("household_id,user_id,households(name),profiles(full_name,last_seen_at,email_reminders)"),
         kind === "weekly"
             ? db.from("food_items").select("household_id,status,price,quantity,initial_quantity")
                 .in("status", ["dimasak", "dibuang"]).gte("status_changed_at", new Date(Date.now() - 7 * DAY_MS).toISOString())
@@ -187,7 +187,7 @@ Deno.serve(async (request) => {
             ? expiring.length === 0 && !inactive
             : expiring.length === 0 && homeChanged.length === 0;
 
-        if (!to || nothingToSay) {
+        if (!to || nothingToSay || member.profiles?.email_reminders === false) {
             skipped++;
             continue;
         }

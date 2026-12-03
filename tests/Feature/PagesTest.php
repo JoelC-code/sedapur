@@ -18,6 +18,8 @@ beforeEach(function () {
         'test.supabase.co/rest/v1/consumption*' => Http::response([]),
         'test.supabase.co/rest/v1/meal_plans*' => Http::response([]),
         'test.supabase.co/rest/v1/shopping_list_items*' => Http::response([]),
+        'test.supabase.co/rest/v1/profiles*' => Http::response([['email_reminders' => true]]),
+        'test.supabase.co/rest/v1/fridges*' => Http::response([]),
         'test.supabase.co/rest/v1/recipes*' => fn ($request) => ($request->data()['id'] ?? null) === 'eq.1'
             ? Http::response([[
                 'id' => 1,
@@ -49,7 +51,7 @@ it('menampilkan semua halaman aplikasi untuk anggota rumah', function (string $u
     '/', '/kulkas', '/kulkas?status=dimasak', '/kulkas?kategori=sayur',
     '/items/manual',
     '/menu', '/menu?hari=2', '/resep', '/resep/1',
-    '/belanja', '/gizi', '/gizi?tab=kulkas', '/food-waste', '/riwayat', '/riwayat?aksi=dibuang', '/rumah',
+    '/belanja', '/gizi', '/gizi?tab=kulkas', '/food-waste', '/riwayat', '/riwayat?aksi=dibuang', '/rumah', '/akun/kata-sandi',
     '/pratinjau/email-pengingat',
 ]);
 

@@ -3,10 +3,13 @@
 namespace App\Http\Controllers;
 
 use App\Exceptions\SupabaseException;
+use App\Http\Requests\DestroyFridgeRequest;
 use App\Http\Requests\JoinHouseholdRequest;
 use App\Http\Requests\LeaveHouseholdRequest;
 use App\Http\Requests\RemoveMemberRequest;
+use App\Http\Requests\StoreFridgeRequest;
 use App\Http\Requests\StoreHouseholdRequest;
+use App\Http\Requests\UpdateEmailRemindersRequest;
 use App\Http\Requests\UpdateHouseholdCapacityRequest;
 use App\Http\Requests\UpdateProfileRequest;
 use App\Services\HouseholdService;
@@ -165,5 +168,66 @@ class HouseholdController extends Controller
         }
 
         return redirect()->route('household.settings')->with('status', 'Nama profil berhasil diperbarui.');
+    }
+
+    /**
+     * Pindah rumah aktif. firstFor memakai token user, jadi rumah yang bukan miliknya tidak terbaca (RLS).
+     */
+    public function switch(int $household): RedirectResponse
+    {
+        try {
+            $selected = $this->households->firstFor((string) SupabaseSession::accessToken(), (string) SupabaseSession::user()['id'], $household);
+        } catch (SupabaseException) {
+            return back()->with('status', 'Belum bisa pindah rumah. Coba lagi.');
+        }
+
+        abort_unless($selected, 404);
+
+        SupabaseSession::setHousehold($selected);
+
+        return redirect()->route('dashboard')->with('status', "Sekarang di {$selected['name']}.");
+    }
+
+    public function storeFridge(StoreFridgeRequest $request): RedirectResponse
+    {
+        try {
+            $this->households->addFridge((string) SupabaseSession::accessToken(), (int) SupabaseSession::household()['id'], trim($request->validated('name')));
+        } catch (SupabaseException) {
+            return back()->withInput()->with('status', 'Kulkas belum bisa ditambah. Coba lagi.');
+        }
+
+        return back()->with('status', 'Kulkas ditambah.');
+    }
+
+    public function destroyFridge(DestroyFridgeRequest $request, int $fridge): RedirectResponse
+    {
+        try {
+            $deleted = $this->households->deleteFridge((string) SupabaseSession::accessToken(), (int) SupabaseSession::household()['id'], $fridge);
+        } catch (SupabaseException) {
+            return back()->with('status', 'Kulkas belum bisa dihapus. Coba lagi.');
+        }
+
+        abort_unless($deleted, 404);
+
+        return back()->with('status', 'Kulkas dihapus. Bahannya tetap ada.');
+    }
+
+    public function updateEmailReminders(UpdateEmailRemindersRequest $request, SupabaseService $supabase): RedirectResponse
+    {
+        $enabled = $request->boolean('email_reminders');
+
+        try {
+            $updated = $supabase->update((string) SupabaseSession::accessToken(), 'profiles', [
+                'id' => 'eq.'.SupabaseSession::user()['id'],
+            ], ['email_reminders' => $enabled]);
+        } catch (SupabaseException) {
+            $updated = 0;
+        }
+
+        if ($updated === 0) {
+            return back()->with('status', 'Pengaturan pengingat belum tersimpan. Coba lagi.');
+        }
+
+        return back()->with('status', $enabled ? 'Pengingat email aktif.' : 'Pengingat email dimatikan.');
     }
 }
