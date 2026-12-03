@@ -268,8 +268,10 @@ class DemoData
         }
 
         // Label = tanggal kedaluwarsa (masukan dosen); warna tetap menandai seberapa mendesak.
-        $date = now()->addDays($sisaHari);
-        $label = $date->translatedFormat($date->isSameYear(now()) ? 'j M' : 'j M Y');
+        // sisa_hari dihitung dari tanggal WIB, jadi labelnya juga harus dari tanggal WIB (app timezone UTC).
+        $today = today('Asia/Jakarta');
+        $date = $today->copy()->addDays($sisaHari);
+        $label = $date->translatedFormat($date->isSameYear($today) ? 'j M' : 'j M Y');
 
         return match (true) {
             $sisaHari <= 0 => [$label, 'bg-danger-soft text-danger'],

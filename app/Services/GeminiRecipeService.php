@@ -2,7 +2,8 @@
 
 namespace App\Services;
 
-use GuzzleHttp\Exception\RequestException;
+use Illuminate\Http\Client\ConnectionException;
+use Illuminate\Http\Client\RequestException;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Str;
 use RuntimeException;
@@ -116,23 +117,27 @@ Aturan:
 Daftar bahan kulkas:
 PROMPT;
 
-        $response = Http::timeout(60)
-            ->retry(
-                [2000, 5000],
-                throw: false,
-                when: fn ($e): bool => $e instanceof RequestException
-                    && in_array($e->getCode(), [429, 500, 503, 504], true),
-            )
-            ->withHeaders(['x-goog-api-key' => $apiKey])
-            ->post("https://generativelanguage.googleapis.com/v1beta/models/{$model}:generateContent", [
-                'contents' => [[
-                    'parts' => [['text' => $prompt."\n".json_encode($inventory, JSON_UNESCAPED_UNICODE)]],
-                ]],
-                'generationConfig' => [
-                    'responseMimeType' => 'application/json',
-                    'temperature' => 0.4,
-                ],
-            ]);
+        try {
+            $response = Http::timeout(60)
+                ->retry(
+                    [2000, 5000],
+                    throw: false,
+                    when: fn ($e): bool => $e instanceof RequestException
+                        && in_array($e->getCode(), [429, 500, 503, 504], true),
+                )
+                ->withHeaders(['x-goog-api-key' => $apiKey])
+                ->post("https://generativelanguage.googleapis.com/v1beta/models/{$model}:generateContent", [
+                    'contents' => [[
+                        'parts' => [['text' => $prompt."\n".json_encode($inventory, JSON_UNESCAPED_UNICODE)]],
+                    ]],
+                    'generationConfig' => [
+                        'responseMimeType' => 'application/json',
+                        'temperature' => 0.4,
+                    ],
+                ]);
+        } catch (ConnectionException) {
+            throw new RuntimeException('Gemini tidak dapat dihubungi saat ini.');
+        }
 
         if ($response->failed()) {
             throw new RuntimeException('Gemini tidak dapat dihubungi saat ini.');

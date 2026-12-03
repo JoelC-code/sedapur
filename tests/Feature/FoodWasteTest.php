@@ -38,6 +38,23 @@ it('shows this month waste from the database views with the change from last mon
         && str_contains(urldecode($request->url()), 'month=eq.2026-11-01'));
 });
 
+it('builds the waste summary from item prices and compares with last month', function () {
+    Http::fake([
+        'test.supabase.co/rest/v1/household_members*' => Http::response([]),
+        'test.supabase.co/rest/v1/food_items*' => Http::response([
+            ['name' => 'Bayam', 'category' => 'sayur', 'quantity' => 1, 'initial_quantity' => 1, 'price' => 10000, 'status' => 'dibuang', 'status_changed_at' => '2026-11-10T03:00:00+00:00'],
+            ['name' => 'Tomat', 'category' => 'sayur', 'quantity' => 1, 'initial_quantity' => 1, 'price' => 20000, 'status' => 'dibuang', 'status_changed_at' => '2026-10-10T03:00:00+00:00'],
+        ]),
+        'test.supabase.co/rest/v1/food_waste*' => Http::response([]),
+        'generativelanguage.googleapis.com/*' => Http::response(['error' => 'bad request'], 400),
+    ]);
+
+    // Gemini gagal, jadi ringkasan memakai fallback yang dihitung dari angka yang sama.
+    $this->withSession(supabaseSession())->get('/food-waste')
+        ->assertOk()
+        ->assertSee('Pemborosan turun 50% dibanding bulan lalu. Bayam paling sering terbuang.');
+});
+
 it('shows zeros instead of failing when there is no data or Supabase is down', function () {
     Http::fake([
         'test.supabase.co/rest/v1/household_members*' => Http::response([]),

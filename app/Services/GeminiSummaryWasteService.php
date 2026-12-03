@@ -2,7 +2,7 @@
 
 namespace App\Services;
 
-use GuzzleHttp\Exception\RequestException;
+use Illuminate\Http\Client\RequestException;
 use Illuminate\Support\Facades\Http;
 use RuntimeException;
 
@@ -38,13 +38,13 @@ PROMPT;
             ->retry(
                 [2000, 5000],
                 throw: false,
-                when: fn($e) => $e instanceof RequestException
+                when: fn ($e) => $e instanceof RequestException
                     && in_array($e->getCode(), [429, 500, 503, 504], true),
             )
             ->withHeaders(['x-goog-api-key' => config('services.gemini.key')])
             ->post("https://generativelanguage.googleapis.com/v1beta/models/{$model}:generateContent", [
                 'contents' => [[
-                    'parts' => [['text' => $prompt . "\n" . json_encode($stats, JSON_UNESCAPED_UNICODE)]],
+                    'parts' => [['text' => $prompt."\n".json_encode($stats, JSON_UNESCAPED_UNICODE)]],
                 ]],
                 'generationConfig' => [
                     'responseMimeType' => 'application/json',

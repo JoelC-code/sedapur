@@ -43,7 +43,12 @@ class PageController extends Controller
             'expiring' => $expiring,
             'stats' => [
                 'total' => $items->count(),
-                'kapasitas' => $household['kapasitas'],
+                // Sama dengan halaman kulkas: jumlah kapasitas semua kulkas, bukan angka lama di session.
+                'kapasitas' => rescue(fn (): int => app(FoodItemService::class)->capacitySummary(
+                    (string) SupabaseSession::accessToken(),
+                    (int) SupabaseSession::household()['id'],
+                    $household['kapasitas'],
+                )['capacity'], $household['kapasitas'], false),
                 'segera' => $expiring->count(),
                 'lewat' => $expiring->filter(fn ($i) => $i['sisa_hari'] < 0)->count(),
                 'terbuang_short' => str_replace('.', ',', round($waste['terbuang'] / 1000, 1)).'rb',

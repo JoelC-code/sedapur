@@ -176,6 +176,22 @@ it('shows the capacity of the opened fridge and the total of all fridges', funct
         ->assertSee('Kapasitas semua kulkas · Terpakai 3/30 bahan');
 });
 
+it('shows the total of all fridge capacities on the dashboard', function () {
+    Http::fake([
+        'test.supabase.co/rest/v1/households*' => Http::response([[
+            'fridge_capacity' => 50,
+            'fridges' => [['id' => 7, 'capacity' => 20], ['id' => 8, 'capacity' => 10]],
+            'food_items' => [],
+        ]]),
+        '*' => Http::response([]),
+    ]);
+
+    $this->withSession(supabaseSession())->get('/')
+        ->assertOk()
+        ->assertSee('0/30')
+        ->assertDontSee('0/50');
+});
+
 it('blocks manual input into a full fridge even when the household has room', function () {
     Http::fake([
         'test.supabase.co/rest/v1/households*' => Http::response([[

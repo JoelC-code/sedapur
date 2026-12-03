@@ -165,6 +165,18 @@ it('refuses to generate recipes when the fridge is empty', function () {
     Http::assertNotSent(fn (Request $request): bool => str_contains($request->url(), 'generativelanguage.googleapis.com'));
 });
 
+it('shows a friendly message when Gemini cannot be reached', function () {
+    Http::fake([
+        'test.supabase.co/rest/v1/food_items*' => Http::response([sampleFridgeRow()]),
+        'generativelanguage.googleapis.com/*' => Http::failedConnection(),
+    ]);
+
+    $this->withSession(supabaseSession())
+        ->post('/resep/buat')
+        ->assertRedirect(route('recipes.index'))
+        ->assertSessionHas('status', 'Gemini tidak dapat dihubungi saat ini.');
+});
+
 it('saves and deletes a recipe', function () {
     Http::fake([
         'test.supabase.co/rest/v1/recipes*' => Http::response([['id' => 1]]),

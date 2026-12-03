@@ -6,7 +6,7 @@
         <div class="min-w-0 flex-1">
             <a href="{{ route('household.settings') }}" class="flex items-center gap-1 text-xs text-muted lg:hidden">{{ $household['nama'] }} <x-icon name="chevron-right" class="size-3" /></a>
             <h1 class="text-xl font-extrabold lg:text-[22px]">Halo, {{ $user['panggilan'] }}</h1>
-            <p class="hidden text-[13px] text-muted lg:block">{{ now()->translatedFormat('l, j F Y') }} · Semua makanan di kulkasmu</p>
+            <p class="hidden text-[13px] text-muted lg:block">{{ now('Asia/Jakarta')->translatedFormat('l, j F Y') }} · Semua makanan di kulkasmu</p>
         </div>
         <form action="{{ route('fridge.index') }}" class="relative hidden w-80 lg:block">
             <x-icon name="search" class="absolute top-1/2 left-4 size-4 -translate-y-1/2 text-muted" />

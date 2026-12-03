@@ -11,7 +11,6 @@ use Throwable;
 
 class WasteSummaryService
 {
-
     private const EMOJI = [
         'sayur' => '🥬',
         'buah' => '🍎',
@@ -63,7 +62,7 @@ class WasteSummaryService
         }
 
         $currentKey = $now->format('Y-m');
-        $previousKey = $now->copy()->startOfMonth()->format('Y-m');
+        $previousKey = $now->copy()->startOfMonth()->subMonth()->format('Y-m');
         $cooked = 0;
         $thrown = 0;
         $byNameFood = [];
@@ -89,7 +88,7 @@ class WasteSummaryService
 
             $initial = max((float) ($row['initial_quantity'] ?? 0), (float) $row['quantity']);
             $fraction = $initial > 0 ? min(1, (float) $row['quantity'] / $initial) : 1;
-            $value = (int) round(((int) ($row['prive'] ?? 0)) * $fraction);
+            $value = (int) round(((int) ($row['price'] ?? 0)) * $fraction);
 
             $months[$key]['value'] += $value;
 

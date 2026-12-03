@@ -2,17 +2,21 @@
 
 namespace App\Services;
 
-use Illuminate\Support\Facades\Http;
-use Illuminate\Support\Facades\Cache;
 use Exception;
+use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
 
 class FatSecretService
 {
     protected string $clientId;
+
     protected string $clientSecret;
+
     protected string $authUrl = 'https://oauth.fatsecret.com/connect/token';
+
     protected string $apiUrl = 'https://platform.fatsecret.com/rest/server.api';
+
     /**
      * Create a new class instance.
      */
@@ -32,19 +36,45 @@ class FatSecretService
                 ]);
 
             if ($response->failed()) {
-                throw new Exception("Gagal autentikasi dengan FatSecret API");
+                throw new Exception('Gagal autentikasi dengan FatSecret API');
             }
 
             return $response->json()['access_token'];
         });
     }
 
+    /**
+     * Hasil (termasuk "tidak ketemu") disimpan 30 hari supaya bahan yang sama tidak dicari ulang
+     * tiap dashboard/gizi dibuka. Error jaringan tidak di-cache.
+     */
     public function searchNutrition(string $foodIngridientName): ?array
+    {
+        $cacheKey = 'fatsecret:'.md5(mb_strtolower(trim($foodIngridientName)));
+        $cached = Cache::get($cacheKey);
+
+        if (is_array($cached)) {
+            return $cached === [] ? null : $cached;
+        }
+
+        $result = $this->fetchNutrition($foodIngridientName);
+
+        if ($result !== false) {
+            Cache::put($cacheKey, $result ?? [], now()->addDays(30));
+        }
+
+        return $result ?: null;
+    }
+
+    /**
+     * @return array<string, mixed>|null|false null = tidak ada yang cocok, false = gagal menghubungi FatSecret
+     */
+    protected function fetchNutrition(string $foodIngridientName): array|null|false
     {
         try {
             $accessToken = $this->getAccessToken();
 
             $searchResponse = Http::withToken($accessToken)
+                ->timeout(8)
                 ->get($this->apiUrl, [
                     'method' => 'foods.search',
                     'search_expression' => $foodIngridientName,
@@ -52,9 +82,13 @@ class FatSecretService
                     'max_results' => 10,
                 ]);
 
+            if ($searchResponse->failed()) {
+                return false;
+            }
+
             $searchData = $searchResponse->json();
 
-            if ($searchResponse->failed() || empty($searchData['foods']['food'])) {
+            if (empty($searchData['foods']['food'])) {
                 return null;
             }
 
@@ -62,15 +96,16 @@ class FatSecretService
             $foods = isset($foodResults['food_id']) ? [$foodResults] : $foodResults;
 
             $bestResult = $this->pickBestMatch($foodIngridientName, $foods);
-            
-            if (!$bestResult) {
+
+            if (! $bestResult) {
                 return null;
             }
 
             return $this->formatNutritionData($bestResult);
         } catch (Exception $e) {
-            Log::error("FatSecret Service Error: " . $e->getMessage());
-            return null;
+            Log::error('FatSecret Service Error: '.$e->getMessage());
+
+            return false;
         }
     }
 
@@ -92,13 +127,13 @@ class FatSecretService
 
             $score += 20 * count(array_intersect($queryWords, $nameWords));
 
-            if(($food['food_type'] ?? '') === 'Generic') {
+            if (($food['food_type'] ?? '') === 'Generic') {
                 $score += 15;
             }
 
             $score -= count($nameWords);
 
-            if($score > $bestScore) {
+            if ($score > $bestScore) {
                 $bestScore = $score;
                 $best = $food;
             }
