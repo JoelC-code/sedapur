@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\Support\DemoData;
+use Illuminate\Http\Client\RequestException;
 use Illuminate\Support\Facades\Http;
 use RuntimeException;
 
@@ -78,6 +79,13 @@ Rules:
 PROMPT);
 
         $response = Http::timeout(120)
+            // Gemini sering membalas 503 "high demand" sesaat; coba lagi sebelum scan dianggap gagal.
+            ->retry(
+                [2000, 5000],
+                throw: false,
+                when: fn ($e): bool => $e instanceof RequestException
+                    && in_array($e->getCode(), [429, 500, 503, 504], true),
+            )
             ->withHeaders([
                 'x-goog-api-key' => config('services.gemini.key'),
             ])

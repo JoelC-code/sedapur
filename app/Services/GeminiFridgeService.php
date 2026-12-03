@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\Support\DemoData;
+use Illuminate\Http\Client\RequestException;
 use Illuminate\Support\Facades\Http;
 use RuntimeException;
 
@@ -65,6 +66,13 @@ Rules:
 PROMPT);
 
         $response = Http::timeout(120)
+            // Gemini sering membalas 503 "high demand" sesaat; coba lagi sebelum scan dianggap gagal.
+            ->retry(
+                [2000, 5000],
+                throw: false,
+                when: fn ($e): bool => $e instanceof RequestException
+                    && in_array($e->getCode(), [429, 500, 503, 504], true),
+            )
             ->withHeaders([
                 'x-goog-api-key' => config('services.gemini.key'),
             ])
@@ -97,7 +105,7 @@ PROMPT);
             'candidates.0.content.parts.0.text'
         );
 
-        if (!is_string($text) || $text === '') {
+        if (! is_string($text) || $text === '') {
             throw new RuntimeException(
                 'Gemini returned an empty response.'
             );
@@ -111,9 +119,9 @@ PROMPT);
         );
 
         if (
-            !is_array($result) ||
-            !isset($result['items']) ||
-            !is_array($result['items'])
+            ! is_array($result) ||
+            ! isset($result['items']) ||
+            ! is_array($result['items'])
         ) {
             throw new RuntimeException(
                 'Invalid receipt JSON structure.'
