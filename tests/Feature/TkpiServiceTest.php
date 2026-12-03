@@ -44,6 +44,13 @@ it('maps a generic word to the common ingredient', function () {
     expect(app(TkpiService::class)->searchNutrition('telur')['calories'])->toBe(154.0);
 });
 
+it('finds plain rice for "nasi putih"', function () {
+    addTkpiItem('Nasi gurih', 245);
+    addTkpiItem('Nasi', 180);
+
+    expect(app(TkpiService::class)->searchNutrition('Nasi Putih')['calories'])->toBe(180.0);
+});
+
 it('requires every word of the search to match', function () {
     addTkpiItem('Ikan lemuru, segar (Bali sardinella, fresh)', 112);
 
