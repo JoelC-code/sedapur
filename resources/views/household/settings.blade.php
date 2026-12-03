@@ -13,8 +13,28 @@
                     <p class="font-bold">{{ $user['nama'] }}</p>
                     <p class="text-xs text-muted">{{ $user['email'] }}</p>
                 </div>
-                <button type="button" disabled title="Segera hadir" class="grid size-10 place-items-center rounded-full bg-white disabled:cursor-not-allowed disabled:opacity-60" aria-label="Ubah profil (segera hadir)"><x-icon name="edit" class="size-4" /></button>
+                <button type="button" data-open="edit-profile" class="grid size-10 place-items-center rounded-full bg-white hover:bg-sand-dark" aria-label="Ubah profil"><x-icon name="edit" class="size-4" /></button>
             </section>
+
+            <dialog id="edit-profile" class="m-auto w-[min(420px,calc(100%-2rem))] rounded-[24px] bg-white p-6 shadow-xl">
+                <div class="flex items-center justify-between gap-2">
+                    <h2 class="text-lg font-extrabold">Ubah profil</h2>
+                    <button type="button" data-close class="grid size-9 place-items-center rounded-full bg-sand hover:bg-sand-dark" aria-label="Tutup"><x-icon name="x" class="size-4" /></button>
+                </div>
+                <form method="POST" action="{{ route('profile.update') }}" class="mt-4 space-y-4">
+                    @csrf
+                    @method('PATCH')
+                    <div>
+                        <label for="profile-name" class="label">Nama tampilan</label>
+                        <input id="profile-name" name="name" value="{{ old('name', $user['nama']) }}" maxlength="80" required class="input">
+                        @error('name') <p class="mt-1.5 text-xs font-medium text-danger">{{ $message }}</p> @enderror
+                    </div>
+                    <div class="flex justify-end gap-2">
+                        <button type="button" data-close class="btn-soft btn-sm">Batal</button>
+                        <button class="btn-primary btn-sm">Simpan</button>
+                    </div>
+                </form>
+            </dialog>
 
             <section class="card-sand">
                 <div class="flex items-start justify-between">

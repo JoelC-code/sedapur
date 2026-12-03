@@ -18,19 +18,21 @@
     <p class="stat-label mt-5 mb-2">{{ $heading }} · {{ $group->count() }}</p>
     <ul class="space-y-2">
         @foreach ($group as $item)
-            <li data-item-id="{{ $item['id'] }}" @class(['flex items-center gap-2 rounded-2xl bg-sand py-1.5 pr-2 pl-3.5', 'opacity-60' => $item['dicentang']])>
-                <form method="POST" action="{{ route('shopping.update', $item['id']) }}" class="flex">
+            <li data-item-id="{{ $item['id'] }}" @class(['flex items-center gap-2 rounded-2xl bg-sand py-1.5 pr-2 pl-2', 'opacity-60' => $item['dicentang']])>
+                <form method="POST" action="{{ route('shopping.update', $item['id']) }}" class="flex min-w-0 flex-1">
                     @csrf @method('PATCH')
                     <input type="hidden" name="is_checked" value="{{ $item['dicentang'] ? 0 : 1 }}">
-                    {{-- Area sentuh 40px, kotak centang 24px --}}
-                    <button class="-ml-2 grid size-10 place-items-center" aria-label="{{ $item['dicentang'] ? 'Batalkan centang' : 'Tandai sudah dibeli' }}: {{ $item['nama'] }}">
-                        <span @class(['grid size-6 place-items-center rounded-lg border-2 border-olive-700', 'bg-olive-700 text-white' => $item['dicentang'], 'bg-white' => ! $item['dicentang']])>
+                    {{-- Seluruh baris item (kotak centang + nama + jumlah) menjadi satu tombol checkbox aksesibel. --}}
+                    <button role="checkbox" aria-checked="{{ $item['dicentang'] ? 'true' : 'false' }}"
+                            class="flex min-h-10 min-w-0 flex-1 items-center gap-3 rounded-xl px-1.5 text-left"
+                            aria-label="{{ $item['dicentang'] ? 'Batalkan centang' : 'Tandai sudah dibeli' }}: {{ $item['nama'] }} ({{ $item['jumlah'] }} {{ $item['satuan'] }})">
+                        <span aria-hidden="true" @class(['grid size-6 shrink-0 place-items-center rounded-lg border-2 border-olive-700', 'bg-olive-700 text-white' => $item['dicentang'], 'bg-white' => ! $item['dicentang']])>
                             @if ($item['dicentang']) <x-icon name="check" class="size-4" /> @endif
                         </span>
+                        <span @class(['min-w-0 flex-1 truncate text-[15px] font-semibold', 'line-through' => $item['dicentang']])>{{ $item['nama'] }}</span>
+                        <span class="shrink-0 text-xs text-muted">{{ $item['jumlah'] }} {{ $item['satuan'] }}</span>
                     </button>
                 </form>
-                <span @class(['min-w-0 flex-1 truncate text-[15px] font-semibold', 'line-through' => $item['dicentang']])>{{ $item['nama'] }}</span>
-                <span class="shrink-0 text-xs text-muted">{{ $item['jumlah'] }} {{ $item['satuan'] }}</span>
                 <form method="POST" action="{{ route('shopping.destroy', $item['id']) }}" class="flex">
                     @csrf @method('DELETE')
                     <button class="grid size-9 place-items-center rounded-full text-muted hover:bg-sand-dark hover:text-danger" aria-label="Hapus {{ $item['nama'] }}"><x-icon name="trash" class="size-4" /></button>

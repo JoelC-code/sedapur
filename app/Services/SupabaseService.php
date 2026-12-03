@@ -68,6 +68,20 @@ class SupabaseService
     }
 
     /**
+     * Perbarui metadata akun user yang sedang login (mis. full_name di Supabase Auth).
+     *
+     * @param  array<string, mixed>  $data
+     * @return array<string, mixed>
+     */
+    public function updateUserMetadata(string $accessToken, array $data): array
+    {
+        $result = $this->send(fn (PendingRequest $http) => $http->withToken($accessToken)
+            ->put($this->url('/auth/v1/user'), ['data' => $data]));
+
+        return is_array($result) ? $result : [];
+    }
+
+    /**
      * SELECT lewat Data API sebagai user. $query memakai sintaks PostgREST.
      *
      * @param  array<string, string>  $query  contoh: ['select' => 'id,name', 'id' => 'eq.5']

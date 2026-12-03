@@ -81,6 +81,11 @@ class SupabaseSession
         return session(self::KEY.'.user');
     }
 
+    public static function setUserName(string $name): void
+    {
+        session()->put(self::KEY.'.user.name', $name);
+    }
+
     /**
      * Rumah aktif user: id, name, invite_code (hanya untuk owner), role (owner/member).
      *

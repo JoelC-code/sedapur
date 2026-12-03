@@ -72,6 +72,7 @@ Route::middleware('supabase.auth')->group(function () {
         Route::get('/food-waste', 'waste')->name('waste.index');
         Route::get('/riwayat', 'activity')->name('activity.index');
         Route::get('/rumah', 'householdSettings')->name('household.settings');
+        Route::patch('/rumah/profil', [HouseholdController::class, 'updateProfile'])->name('profile.update');
         Route::patch('/rumah/kapasitas', [HouseholdController::class, 'updateCapacity'])->name('household.capacity');
         Route::delete('/rumah/anggota/{userId}', [HouseholdController::class, 'removeMember'])->whereUuid('userId')->name('household.members.destroy');
         Route::delete('/rumah/keluar', [HouseholdController::class, 'leave'])->name('household.leave');

@@ -27,7 +27,7 @@
     --color-cream: #fffbeb;
     --color-ink: #1c1917;
     --color-muted: #57534e;
-    --color-hint: #756e69;
+    --color-hint: #69625d;
 
     --color-ok-soft: #dcf5ea;
     --color-danger: #b91c1c;
@@ -44,6 +44,15 @@
 @layer base {
     body {
         @apply bg-white text-ink antialiased;
+    }
+
+    a:focus-visible,
+    button:focus-visible,
+    input:focus-visible,
+    select:focus-visible,
+    textarea:focus-visible,
+    summary:focus-visible {
+        @apply outline-2 outline-offset-2 outline-olive-700;
     }
 }
 
@@ -88,7 +97,7 @@
 }
 
 @utility label {
-    @apply mb-2 block text-[11px] font-bold tracking-[.08em] text-muted uppercase;
+    @apply mb-2 block text-xs font-bold tracking-[.06em] text-muted uppercase;
 }
 
 @utility chip {
@@ -100,7 +109,7 @@
 }
 
 @utility badge {
-    @apply inline-flex h-[22px] items-center gap-1 rounded-full px-2 text-[11px] font-bold whitespace-nowrap;
+    @apply inline-flex h-6 items-center gap-1 rounded-full px-2.5 text-xs font-bold whitespace-nowrap;
 }
 
 @utility days {
@@ -118,7 +127,7 @@
 }
 
 @utility stat-label {
-    @apply block text-[10px] font-bold tracking-[.07em] text-muted uppercase;
+    @apply block text-xs font-bold tracking-[.05em] text-muted uppercase;
 }
 
 @utility emo {

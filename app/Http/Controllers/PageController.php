@@ -10,6 +10,7 @@ use App\Services\FoodWasteService;
 use App\Services\FridgeNutritionService;
 use App\Services\HouseholdService;
 use App\Services\MealPlanService;
+use App\Services\RecipeService;
 use App\Services\WasteSummaryService;
 use App\Support\DemoData;
 use App\Support\HouseholdMembers;
@@ -105,10 +106,26 @@ class PageController extends Controller
 
     public function emailPreview(): View
     {
+        $available = $this->availableItems();
+        $recipe = null;
+
+        try {
+            $recipes = app(RecipeService::class)->forHousehold(
+                (string) SupabaseSession::accessToken(),
+                (int) SupabaseSession::household()['id'],
+                null,
+                $available->all(),
+            );
+            $recipe = $recipes[0] ?? null;
+        } catch (SupabaseException) {
+            $recipe = null;
+        }
+
         return view('emails.expiry-reminder', [
+            'user' => $this->currentUser(),
             'household' => $this->currentHousehold(),
-            'items' => $this->availableItems()->filter(fn ($i) => $i['sisa_hari'] !== null && $i['sisa_hari'] >= 0 && $i['sisa_hari'] <= 3)->values(),
-            'recipe' => DemoData::recipe(1),
+            'items' => $available->filter(fn ($i) => $i['sisa_hari'] !== null && $i['sisa_hari'] >= 0 && $i['sisa_hari'] <= 3)->values(),
+            'recipe' => $recipe,
         ]);
     }
 

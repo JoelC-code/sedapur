@@ -8,7 +8,9 @@ use App\Http\Requests\LeaveHouseholdRequest;
 use App\Http\Requests\RemoveMemberRequest;
 use App\Http\Requests\StoreHouseholdRequest;
 use App\Http\Requests\UpdateHouseholdCapacityRequest;
+use App\Http\Requests\UpdateProfileRequest;
 use App\Services\HouseholdService;
+use App\Services\SupabaseService;
 use App\Support\HouseholdMembers;
 use App\Support\SupabaseSession;
 use Illuminate\Http\RedirectResponse;
@@ -131,5 +133,37 @@ class HouseholdController extends Controller
 
         return redirect()->route('household.settings')
             ->with('status', "Kapasitas kulkas diperbarui menjadi {$capacity} bahan.");
+    }
+
+    public function updateProfile(UpdateProfileRequest $request, SupabaseService $supabase): RedirectResponse
+    {
+        $token = (string) SupabaseSession::accessToken();
+        $userId = (string) SupabaseSession::user()['id'];
+        $name = (string) $request->validated('name');
+
+        try {
+            $updated = $supabase->update($token, 'profiles', [
+                'id' => "eq.{$userId}",
+            ], ['full_name' => $name]);
+        } catch (SupabaseException) {
+            return back()->withInput()->with('status', 'Nama profil belum bisa diperbarui. Coba lagi sebentar.');
+        }
+
+        if ($updated === 0) {
+            return back()->withInput()->with('status', 'Nama profil belum bisa diperbarui.');
+        }
+
+        try {
+            $supabase->updateUserMetadata($token, ['full_name' => $name]);
+        } catch (SupabaseException) {
+            // Profil di public.profiles sudah tersimpan; metadata auth akan ikut saat login ulang bila perlu.
+        }
+
+        SupabaseSession::setUserName($name);
+        if ($householdId = SupabaseSession::household()['id'] ?? null) {
+            HouseholdMembers::forget((int) $householdId);
+        }
+
+        return redirect()->route('household.settings')->with('status', 'Nama profil berhasil diperbarui.');
     }
 }

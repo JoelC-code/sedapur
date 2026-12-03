@@ -180,3 +180,20 @@ it('does not let the owner leave their own household', function () {
 
     Http::assertNothingSent();
 });
+
+it('lets the signed-in user update their display name in profiles and session', function () {
+    Http::fake([
+        'test.supabase.co/rest/v1/profiles*' => Http::response([['id' => '00000000-0000-4000-8000-00000000000a']]),
+        'test.supabase.co/auth/v1/user' => Http::response(['id' => '00000000-0000-4000-8000-00000000000a']),
+    ]);
+
+    $this->withSession(supabaseSession())
+        ->patch('/rumah/profil', ['name' => '  Hans Liem  '])
+        ->assertRedirect(route('household.settings'))
+        ->assertSessionHas('supabase.user.name', 'Hans Liem')
+        ->assertSessionHas('status', 'Nama profil berhasil diperbarui.');
+
+    Http::assertSent(fn (Request $request) => $request->method() === 'PATCH'
+        && str_contains(urldecode($request->url()), '/rest/v1/profiles')
+        && $request->data() === ['full_name' => 'Hans Liem']);
+});
