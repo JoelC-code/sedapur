@@ -36,13 +36,15 @@ class TkpiService
      */
     public function searchNutrition(string $ingredientName): ?array
     {
-        $search = mb_strtolower(trim($ingredientName));
+        $item = null;
 
-        if ($search === '') {
-            return null;
+        foreach ($this->searchCandidates($ingredientName) as $search) {
+            $item = $this->bestMatch(self::COMMON_NAMES[$search] ?? $search);
+
+            if ($item) {
+                break;
+            }
         }
-
-        $item = $this->bestMatch(self::COMMON_NAMES[$search] ?? $search);
 
         if (! $item) {
             return null;
@@ -59,6 +61,21 @@ class TkpiService
             'metric_serving_unit' => 'g',
             'data_source' => 'tkpi',
         ];
+    }
+
+    private function searchCandidates(string $name): array
+    {
+        $withBracketText = $this->normalizeName(preg_replace('/[()\[\]]/u', ' ', $name));
+        $withoutBracketText = $this->normalizeName(preg_replace('/\([^)]*\)?|\[[^\]]*\]?/u', ' ', $name));
+
+        return array_values(array_unique(array_filter([$withBracketText, $withoutBracketText])));
+    }
+
+    private function normalizeName(string $name): string
+    {
+        $name = preg_replace('/\s+/u', ' ', mb_strtolower($name));
+
+        return trim($name, " -,.");
     }
 
     private function bestMatch(string $search): ?object
