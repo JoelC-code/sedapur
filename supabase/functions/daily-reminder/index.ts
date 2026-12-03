@@ -12,8 +12,8 @@
  * Secret yang dibutuhkan (supabase secrets set ...):
  *   SB_SECRET_KEY  secret key proyek (sb_secret_...)
  *   CRON_SECRET    string acak, sama dengan isi Vault "sedapur_cron_secret"
- *   SMTP_USER      alamat Gmail pengirim
- *   SMTP_PASS      app password Gmail (bukan password akun)
+ *   SMTP_USER      alamat Purelymail pengirim (mis. sedapur@purelymail.com), juga dipakai sebagai alamat "from"
+ *   SMTP_PASS      password akun Purelymail itu
  *   APP_URL        alamat aplikasi, mis. https://sedapur.jchristopher.my.id
  */
 import { createClient } from "npm:@supabase/supabase-js@2.49.4";
@@ -165,7 +165,7 @@ Deno.serve(async (request) => {
     const changedByHome = groupBy((changed.data ?? []) as Changed[]);
 
     const transport = nodemailer.createTransport({
-        host: "smtp.gmail.com",
+        host: "smtp.purelymail.com",
         port: 465,
         secure: true,
         auth: { user: secret("SMTP_USER"), pass: secret("SMTP_PASS") },
