@@ -12,6 +12,9 @@ use App\Http\Controllers\RecipeController;
 use App\Http\Controllers\ShoppingListController;
 use Illuminate\Support\Facades\Route;
 
+// Halaman publik tentang Sedapur (bisa dibuka tanpa masuk)
+Route::view('/tentang', 'about')->name('about');
+
 // Auth: Supabase Auth (email + kata sandi)
 Route::middleware('supabase.guest')->controller(AuthController::class)->group(function () {
     Route::get('/masuk', 'showLogin')->name('login');
