@@ -22,7 +22,8 @@
         return [
             'name' => old("items.$i.name", $row['name'] ?? ''),
             'isFood' => $isFood,
-            'selected' => $isFood && ($hasOld ? (bool) old("items.$i.selected") : true),
+            // Baris yang Gemini anggap bukan makanan tetap tampil tapi tidak dicentang; user bisa mencentangnya.
+            'selected' => $hasOld ? (bool) old("items.$i.selected") : $isFood,
             'quantity' => $quantity,
             'unit' => in_array($unit, $units, true) ? $unit : 'buah',
             'unitPrice' => $unitPrice,
@@ -150,11 +151,11 @@
                     ])>
                         <div class="flex items-center gap-2">
                             <input type="checkbox" name="items[{{ $i }}][selected]" value="1"
-                                @checked($card['selected']) @disabled(! $card['isFood'])
+                                @checked($card['selected'])
                                 class="size-5 shrink-0 accent-olive-700"
                                 aria-label="Simpan {{ $card['name'] ?: 'bahan' }} ke kulkas">
                             <input type="text" name="items[{{ $i }}][name]" value="{{ $card['name'] }}" maxlength="120"
-                                @if ($card['isFood']) data-receipt-required @required($card['selected']) @endif
+                                data-receipt-required @required($card['selected'])
                                 class="min-w-0 flex-1 rounded-md border-0 bg-transparent px-1 py-0.5 text-[15px] font-bold focus:bg-white focus:outline-2 focus:outline-olive-700"
                                 aria-label="Nama bahan">
                             <span data-receipt-total class="shrink-0 rounded-full bg-white px-2 py-1 text-[11px] font-bold text-olive-700">
@@ -162,73 +163,77 @@
                             </span>
                         </div>
 
-                        @if ($card['isFood'])
-                            <div class="mt-2.5 grid grid-cols-3 gap-2">
+                        @unless ($card['isFood'])
+                            <p class="mt-1 pl-7 text-[11px] text-muted">Ditandai bukan bahan makanan. Centang bila ini bahan makanan.</p>
+                        @endunless
+
+                        <div class="mt-2.5 grid grid-cols-3 gap-2">
+                            <label class="{{ $field }}">
+                                <small class="{{ $fieldLabel }}">Jumlah</small>
+                                <input type="number" name="items[{{ $i }}][quantity]" value="{{ $card['quantity'] }}"
+                                    step="any" min="0.01" inputmode="decimal" data-receipt-qty
+                                    class="{{ $control }} min-w-0">
+                            </label>
+                            <label class="{{ $field }}">
+                                <small class="{{ $fieldLabel }}">Harga satuan (Rp)</small>
+                                <input type="number" name="items[{{ $i }}][unit_price]" value="{{ $card['unitPrice'] }}"
+                                    min="0" step="1" inputmode="numeric" data-receipt-price
+                                    class="{{ $control }} min-w-0">
+                            </label>
+                            <label class="{{ $field }}">
+                                <small class="{{ $fieldLabel }}">Satuan</small>
+                                <select name="items[{{ $i }}][unit]" class="{{ $control }}">
+                                    @foreach ($units as $unit)
+                                        <option value="{{ $unit }}" @selected($card['unit'] === $unit)>{{ $unit }}</option>
+                                    @endforeach
+                                </select>
+                            </label>
+                            <label class="{{ $field }} col-span-3">
+                                <small class="{{ $fieldLabel }}">Kedaluwarsa</small>
+                                <input type="date" name="items[{{ $i }}][expires_at]" value="{{ $card['expiresAt'] }}"
+                                    data-receipt-expiry data-receipt-required @required($card['selected'])
+                                    @if ($card['expiryTouched']) data-touched="1" @endif
+                                    class="{{ $control }}">
+                            </label>
+                        </div>
+
+                        <p data-receipt-warning @class(['mt-2 text-[11px] font-medium text-warn', 'hidden' => ! $card['warn']])>
+                            Angka ini terlihat tidak wajar, cek lagi jumlah atau harga.
+                        </p>
+
+                        <details class="group mt-3">
+                            <summary class="flex min-h-11 cursor-pointer items-center justify-between gap-2 rounded-xl border border-olive-700/15 bg-white px-3 py-2 text-sm font-bold text-olive-700 shadow-sm">
+                                <span class="flex min-w-0 items-center gap-2">
+                                    <x-icon name="chevron-right" class="size-4 shrink-0 transition group-open:rotate-90" />
+                                    <span>Detail info</span>
+                                    <span class="hidden truncate text-xs font-medium text-muted sm:inline">Kategori, berat, tanggal beli</span>
+                                </span>
+                                <span class="shrink-0 text-xs font-semibold text-olive-700 group-open:hidden">Lihat</span>
+                                <span class="hidden shrink-0 text-xs font-semibold text-olive-700 group-open:inline">Tutup</span>
+                            </summary>
+                            <div class="mt-2 grid grid-cols-2 gap-2 sm:grid-cols-3">
                                 <label class="{{ $field }}">
-                                    <small class="{{ $fieldLabel }}">Jumlah</small>
-                                    <input type="number" name="items[{{ $i }}][quantity]" value="{{ $card['quantity'] }}"
-                                        step="any" min="0.01" inputmode="decimal" data-receipt-qty
-                                        class="{{ $control }} min-w-0">
-                                </label>
-                                <label class="{{ $field }}">
-                                    <small class="{{ $fieldLabel }}">Harga satuan (Rp)</small>
-                                    <input type="number" name="items[{{ $i }}][unit_price]" value="{{ $card['unitPrice'] }}"
-                                        min="0" step="1" inputmode="numeric" data-receipt-price
-                                        class="{{ $control }} min-w-0">
-                                </label>
-                                <label class="{{ $field }}">
-                                    <small class="{{ $fieldLabel }}">Satuan</small>
-                                    <select name="items[{{ $i }}][unit]" class="{{ $control }}">
-                                        @foreach ($units as $unit)
-                                            <option value="{{ $unit }}" @selected($card['unit'] === $unit)>{{ $unit }}</option>
+                                    <small class="{{ $fieldLabel }}">Kategori</small>
+                                    <select name="items[{{ $i }}][category]" data-receipt-category class="{{ $control }}">
+                                        @foreach ($categories as $key => $categoryData)
+                                            <option value="{{ $key }}" @selected($card['category'] === $key)>{{ $categoryData['label'] }}</option>
                                         @endforeach
                                     </select>
                                 </label>
-                                <label class="{{ $field }} col-span-3">
-                                    <small class="{{ $fieldLabel }}">Kedaluwarsa</small>
-                                    <input type="date" name="items[{{ $i }}][expires_at]" value="{{ $card['expiresAt'] }}"
-                                        data-receipt-expiry data-receipt-required @required($card['selected'])
-                                        @if ($card['expiryTouched']) data-touched="1" @endif
-                                        class="{{ $control }}">
+                                <label class="{{ $field }}">
+                                    <small class="{{ $fieldLabel }}">Berat (g) · opsional</small>
+                                    <input type="number" name="items[{{ $i }}][weight_grams]" value="{{ $card['weight'] }}"
+                                        min="1" step="any" inputmode="decimal" class="{{ $control }}">
+                                </label>
+                                <label class="{{ $field }}">
+                                    <small class="{{ $fieldLabel }}">{{ $isFridge ? 'Tgl dicatat' : 'Tgl beli' }}</small>
+                                    <input type="date" name="items[{{ $i }}][purchased_at]" value="{{ $card['purchasedAt'] }}"
+                                        data-receipt-purchased class="{{ $control }}">
                                 </label>
                             </div>
+                        </details>
 
-                            <p data-receipt-warning @class(['mt-2 text-[11px] font-medium text-warn', 'hidden' => ! $card['warn']])>
-                                Angka ini terlihat tidak wajar, cek lagi jumlah atau harga.
-                            </p>
-
-                            <details class="group mt-3">
-                                <summary class="flex min-h-11 cursor-pointer items-center justify-between gap-2 rounded-xl border border-olive-700/15 bg-white px-3 py-2 text-sm font-bold text-olive-700 shadow-sm">
-                                    <span class="flex min-w-0 items-center gap-2">
-                                        <x-icon name="chevron-right" class="size-4 shrink-0 transition group-open:rotate-90" />
-                                        <span>Detail info</span>
-                                        <span class="hidden truncate text-xs font-medium text-muted sm:inline">Kategori, berat, tanggal beli</span>
-                                    </span>
-                                    <span class="shrink-0 text-xs font-semibold text-olive-700 group-open:hidden">Lihat</span>
-                                    <span class="hidden shrink-0 text-xs font-semibold text-olive-700 group-open:inline">Tutup</span>
-                                </summary>
-                                <div class="mt-2 grid grid-cols-2 gap-2 sm:grid-cols-3">
-                                    <label class="{{ $field }}">
-                                        <small class="{{ $fieldLabel }}">Kategori</small>
-                                        <select name="items[{{ $i }}][category]" data-receipt-category class="{{ $control }}">
-                                            @foreach ($categories as $key => $categoryData)
-                                                <option value="{{ $key }}" @selected($card['category'] === $key)>{{ $categoryData['label'] }}</option>
-                                            @endforeach
-                                        </select>
-                                    </label>
-                                    <label class="{{ $field }}">
-                                        <small class="{{ $fieldLabel }}">Berat (g) · opsional</small>
-                                        <input type="number" name="items[{{ $i }}][weight_grams]" value="{{ $card['weight'] }}"
-                                            min="1" step="any" inputmode="decimal" class="{{ $control }}">
-                                    </label>
-                                    <label class="{{ $field }}">
-                                        <small class="{{ $fieldLabel }}">{{ $isFridge ? 'Tgl dicatat' : 'Tgl beli' }}</small>
-                                        <input type="date" name="items[{{ $i }}][purchased_at]" value="{{ $card['purchasedAt'] }}"
-                                            data-receipt-purchased class="{{ $control }}">
-                                    </label>
-                                </div>
-                            </details>
-
+                        @if ($card['isFood'])
                             <section class="mt-3 rounded-xl bg-white p-3 shadow-sm">
                                 <div class="flex items-center justify-between gap-2">
                                     <h3 class="text-sm font-bold">Informasi Gizi</h3>
@@ -260,8 +265,6 @@
                                     </p>
                                 @endif
                             </section>
-                        @else
-                            <p class="mt-1 pl-7 text-[11px] text-muted">Bukan bahan makanan, tidak disimpan.</p>
                         @endif
                     </div>
                 @endforeach

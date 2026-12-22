@@ -230,7 +230,7 @@ class ReceiptScanController extends Controller
             }
 
             $original = $rows[$index] ?? null;
-            if (! is_array($original) || ! $this->isFood($original['is_food'] ?? false)) {
+            if (! is_array($original)) {
                 continue;
             }
 
@@ -335,11 +335,6 @@ class ReceiptScanController extends Controller
     private function normalizeUnit(string $unit): string
     {
         return ReceiptPriceNormalizer::unit($unit);
-    }
-
-    private function isFood(mixed $value): bool
-    {
-        return $value === true || $value === 1 || $value === '1' || $value === 'true';
     }
 
     private function validDate(mixed $date): ?string

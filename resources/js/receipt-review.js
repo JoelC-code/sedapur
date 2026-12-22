@@ -26,7 +26,7 @@ function initReceiptReview() {
 
         for (const item of items) {
             const checkbox = item.querySelector('input[type="checkbox"]');
-            if (!checkbox || checkbox.disabled) continue; // bukan bahan makanan
+            if (!checkbox) continue;
 
             const quantity = toNumber(item.querySelector("[data-receipt-qty]"));
             const total = Math.round(quantity * toNumber(item.querySelector("[data-receipt-price]")));

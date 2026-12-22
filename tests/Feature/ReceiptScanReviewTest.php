@@ -75,12 +75,15 @@ function scannedFoodInput(array $overrides = []): array
     ];
 }
 
-it('shows scanned items with the unit list and marks non-food items', function () {
+it('shows scanned items with the unit list and leaves non-food items unticked but tickable', function () {
     $response = $this->withSession(supabaseSession())->get(route('scan.review', completedScan()))
         ->assertOk()
         ->assertSee('value="Bayam hijau"', false)
         ->assertSee('name="items[0][purchased_at]" value="2026-11-19"', false)
-        ->assertSee('Bukan bahan makanan');
+        ->assertSee('name="items[1][quantity]"', false)
+        ->assertSee('Ditandai bukan bahan makanan')
+        ->assertSee('Simpan <span data-receipt-count>1</span> bahan', false)
+        ->assertDontSee('disabled');
 
     foreach (FoodItemService::UNITS as $unit) {
         $response->assertSee('<option value="'.$unit.'"', false);
@@ -235,20 +238,37 @@ it('describes every category to Gemini so scans do not fall back to a wrong shel
         ->and(array_keys(FoodItemService::SHELF_DAYS))->toEqual(array_keys(DemoData::CATEGORIES));
 });
 
-it('never sends non-food or unchecked items', function () {
+it('never sends unchecked items', function () {
     $scan = completedScan();
 
     $this->withSession(supabaseSession())
         ->from(route('scan.review', $scan))
         ->post(route('scan.save', $scan), ['items' => [
             scannedFoodInput(['selected' => null]),
-            ['selected' => '1', 'name' => 'Sabun cuci', 'quantity' => '1', 'unit_price' => '12000', 'unit' => 'buah', 'expires_at' => '2026-12-01'],
+            ['name' => 'Sabun cuci', 'quantity' => '1', 'unit_price' => '12000', 'unit' => 'buah', 'expires_at' => '2026-12-01'],
         ]])
         ->assertRedirect(route('scan.review', $scan))
         ->assertSessionHasErrors('items')
         ->assertSessionHasInput('items.0.name', 'Bayam hijau');
 
     Http::assertNotSent(fn (Request $request) => str_contains($request->url(), '/rest/v1/food_items'));
+});
+
+it('saves an item Gemini marked as non-food once the user ticks it', function () {
+    $scan = completedScan();
+
+    $this->withSession(supabaseSession())
+        ->post(route('scan.save', $scan), ['items' => [
+            scannedFoodInput(['selected' => null]),
+            ['selected' => '1', 'name' => 'Es Krim Coklat', 'quantity' => '1', 'unit_price' => '12000', 'unit' => 'buah', 'category' => 'kemasan', 'purchased_at' => '2026-11-19', 'expires_at' => '2026-12-01'],
+        ]])
+        ->assertRedirect(route('fridge.index'))
+        ->assertSessionHas('status', '1 bahan berhasil disimpan ke kulkas.');
+
+    Http::assertSent(fn (Request $request) => str_contains($request->url(), '/rest/v1/food_items')
+        && count($request->data()) === 1
+        && $request[0]['name'] === 'Es Krim Coklat'
+        && $request[0]['price'] === 12000);
 });
 
 it('keeps the edits of the user after a validation error', function () {

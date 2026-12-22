@@ -214,7 +214,7 @@ class FridgeScanController extends Controller
             }
 
             $original = $rows[$index] ?? null;
-            if (! is_array($original) || ! $this->isFood($original['is_food'] ?? false)) {
+            if (! is_array($original)) {
                 continue;
             }
 
@@ -310,11 +310,6 @@ class FridgeScanController extends Controller
             'status',
             $saved.' bahan berhasil disimpan ke kulkas.'
         );
-    }
-
-    private function isFood(mixed $value): bool
-    {
-        return $value === true || $value === 1 || $value === '1' || $value === 'true';
     }
 
     private function validDate(mixed $date): ?string
