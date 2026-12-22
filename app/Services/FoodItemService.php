@@ -26,8 +26,32 @@ class FoodItemService
      */
     public const SHELF_DAYS = [
         'sayur' => 5, 'buah' => 7, 'daging' => 2, 'ikan' => 2, 'susu_telur' => 7,
-        'bumbu' => 30, 'kemasan' => 90, 'lainnya' => 7,
+        'bumbu' => 30, 'kemasan' => 90, 'lainnya' => 3,
     ];
+
+    /**
+     * Arti tiap kategori untuk prompt Gemini (scan struk dan scan kulkas). Kategori menentukan umur simpan
+     * awal di atas, jadi barang awet (sosis, sarden kaleng) tidak boleh masuk daging/ikan, dan roti atau
+     * sisa masakan tidak boleh masuk kemasan.
+     */
+    public const CATEGORY_GUIDE = [
+        'sayur' => 'fresh vegetables, leafy greens, tomatoes, fresh chilli, fresh herbs',
+        'buah' => 'fresh fruit',
+        'daging' => 'raw meat and poultry, fresh or frozen (sausage and nugget are kemasan)',
+        'ikan' => 'raw fish and seafood, fresh or frozen (canned fish is kemasan)',
+        'susu_telur' => 'eggs, milk (fresh or UHT), yogurt, cheese, butter',
+        'bumbu' => 'sauces, kecap, bottled sambal, mayonnaise, cooking oil, salt, sugar, dry spices, shallots, garlic, ginger',
+        'kemasan' => 'shelf-stable or processed packaged food: instant noodles, snacks, rice, flour, canned food, sausage, nugget, ice cream, packaged drinks other than milk',
+        'lainnya' => 'bread and cake, tofu, tempeh, cooked food and leftovers, anything else',
+    ];
+
+    /** CATEGORY_GUIDE sebagai daftar baris untuk disisipkan ke prompt. */
+    public static function categoryGuide(): string
+    {
+        return collect(self::CATEGORY_GUIDE)
+            ->map(fn (string $meaning, string $key): string => "   - {$key}: {$meaning}")
+            ->implode("\n");
+    }
 
     private const SOURCES = ['manual' => 'Input manual', 'scan_struk' => 'Scan struk', 'scan_kulkas' => 'Scan kulkas'];
 

@@ -6,6 +6,7 @@ use App\Models\ReceiptScan;
 use App\Services\FoodItemService;
 use App\Services\GeminiReceiptService;
 use App\Services\NutritionLookupService;
+use App\Support\DemoData;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\Http;
@@ -206,6 +207,11 @@ it('trusts the printed line total when the unit price does not add up', function
     expect($items[0])->toMatchArray(['unit_price' => 2800, 'total_price' => 28000])
         ->and($items[1])->toMatchArray(['unit_price' => 20000, 'total_price' => 5000])
         ->and($items[2])->toMatchArray(['unit_price' => 140000, 'total_price' => 71680]);
+});
+
+it('describes every category to Gemini so scans do not fall back to a wrong shelf life', function () {
+    expect(array_keys(FoodItemService::CATEGORY_GUIDE))->toEqual(array_keys(DemoData::CATEGORIES))
+        ->and(array_keys(FoodItemService::SHELF_DAYS))->toEqual(array_keys(DemoData::CATEGORIES));
 });
 
 it('never sends non-food or unchecked items', function () {

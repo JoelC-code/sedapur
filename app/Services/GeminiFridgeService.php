@@ -2,7 +2,6 @@
 
 namespace App\Services;
 
-use App\Support\DemoData;
 use Illuminate\Http\Client\RequestException;
 use Illuminate\Support\Facades\Http;
 use RuntimeException;
@@ -13,9 +12,7 @@ class GeminiFridgeService
     {
         $model = config('services.gemini.model');
 
-        $categories = implode(', ', array_keys(DemoData::CATEGORIES));
-
-        $prompt = str_replace('{{CATEGORIES}}', $categories, <<<'PROMPT'
+        $prompt = str_replace('{{CATEGORIES}}', FoodItemService::categoryGuide(), <<<'PROMPT'
          You are a food recognition system for Indonesian households.
 
 Look at the photo of a refrigerator, pantry, or food storage and identify
@@ -31,7 +28,7 @@ Return JSON with this exact structure:
             "unit": "butir",
             "unit_price": 0,
             "weight_grams": null,
-            "category": "lainnya",
+            "category": "susu_telur",
             "is_food": true
         }
     ]
@@ -50,8 +47,8 @@ Rules:
    kaleng, kotak. Choose the most natural one (eggs -> butir, leafy greens
    -> ikat, milk carton -> kotak, bottled drinks -> botol, packaged items ->
    bungkus). Use "buah" if unsure.
-5. category must be exactly one of: {{CATEGORIES}}.
-   Use "lainnya" if none fit.
+5. category must be exactly one of these keys:
+{{CATEGORIES}}
 6. weight_grams: only fill in if a weight or volume is clearly printed on a
    visible label. Otherwise use null. Do not guess.
 7. unit_price is always 0 (prices cannot be seen in a fridge photo).

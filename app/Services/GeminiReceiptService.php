@@ -2,7 +2,6 @@
 
 namespace App\Services;
 
-use App\Support\DemoData;
 use Illuminate\Http\Client\RequestException;
 use Illuminate\Support\Facades\Http;
 use RuntimeException;
@@ -13,9 +12,7 @@ class GeminiReceiptService
     {
         $model = config('services.gemini.model');
 
-        $categories = implode(', ', array_keys(DemoData::CATEGORIES));
-
-        $prompt = str_replace('{{CATEGORIES}}', $categories, <<<'PROMPT'
+        $prompt = str_replace('{{CATEGORIES}}', FoodItemService::categoryGuide(), <<<'PROMPT'
 You are an Indonesian shopping receipt recognition system.
 
 Read the receipt image and extract the purchased items.
@@ -69,8 +66,8 @@ Rules:
    is_food means a grocery ingredient or packaged product to store at home.
    Ready-to-eat restaurant or fast food (e.g. es teh, nasi goreng, ayam
    goreng, burger, combo or "paket" meals) is not food here: set is_food false.
-   For food items set "category" to exactly one of: {{CATEGORIES}}.
-   Drinks, snacks and packaged products -> kemasan. Use "lainnya" if none fit.
+   For food items set "category" to exactly one of these keys:
+{{CATEGORIES}}
 8. Do not treat the receipt's total as an item's price.
 9. purchase_date must use YYYY-MM-DD.
 10. Do not estimate nutritional values.
