@@ -9,6 +9,7 @@ use App\Services\NutritionLookupService;
 use App\Support\DemoData;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Client\Request;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Http;
 
 uses(RefreshDatabase::class);
@@ -208,6 +209,26 @@ it('trusts the printed line total when the unit price does not add up', function
         ->and($items[1])->toMatchArray(['unit_price' => 20000, 'total_price' => 5000])
         ->and($items[2])->toMatchArray(['unit_price' => 140000, 'total_price' => 71680]);
 });
+
+it('keeps only a plausible purchase date from the receipt', function (string $date, bool $kept) {
+    $this->travelTo(Carbon::parse('2026-12-22 10:00', 'Asia/Jakarta'));
+    Http::fake(['storage.test/*' => Http::response('image-bytes')]);
+    $scan = ReceiptScan::create(['user_id' => '00000000-0000-4000-8000-00000000000a', 'household_id' => 1, 'status' => 'processing', 'image_path' => '1/struk.jpg']);
+    $gemini = Mockery::mock(GeminiReceiptService::class);
+    $gemini->shouldReceive('extract')->andReturn(['purchase_date' => $date, 'total' => 0, 'items' => [
+        ['name' => 'Sabun', 'quantity' => 1, 'unit' => 'buah', 'unit_price' => 5000, 'total_price' => 5000, 'is_food' => false],
+    ]]);
+
+    (new ProcessReceiptScan($scan->id, 'https://storage.test/struk.jpg'))->handle($gemini, Mockery::mock(NutritionLookupService::class));
+
+    expect($scan->fresh()->result['purchase_date'])->toBe($kept ? $date : null);
+})->with([
+    'yesterday' => ['2026-12-21', true],
+    'misread year in the future' => ['2062-12-17', false],
+    'misread year in the past' => ['2025-12-17', false],
+    'impossible day' => ['2026-02-31', false],
+    'not iso' => ['17/12/26', false],
+]);
 
 it('describes every category to Gemini so scans do not fall back to a wrong shelf life', function () {
     expect(array_keys(FoodItemService::CATEGORY_GUIDE))->toEqual(array_keys(DemoData::CATEGORIES))

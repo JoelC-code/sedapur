@@ -12,6 +12,7 @@ use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Bus\Dispatchable;
 use Illuminate\Queue\InteractsWithQueue;
 use Illuminate\Queue\SerializesModels;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
 use Throwable;
@@ -51,6 +52,7 @@ class ProcessReceiptScan implements ShouldQueue
         }
 
         $result['total'] = ReceiptPriceNormalizer::receiptTotal($result['total'] ?? 0);
+        $result['purchase_date'] = $this->plausibleDate($result['purchase_date'] ?? null);
 
         foreach ($result['items'] as &$item) {
             if (! is_array($item)) {
@@ -120,6 +122,25 @@ class ProcessReceiptScan implements ShouldQueue
             'result' => $result,
             'error_message' => null,
         ]);
+    }
+
+    /**
+     * Tanggal beli menjadi dasar tanggal kedaluwarsa awal. Tahun yang salah baca ("17/12/26" jadi 2062 atau 2025)
+     * membuat bahan langsung kedaluwarsa atau tidak pernah, jadi hanya tanggal 60 hari terakhir yang dipakai.
+     */
+    private function plausibleDate(mixed $date): ?string
+    {
+        if (! is_string($date) || ! preg_match('/^\d{4}-\d{2}-\d{2}$/', $date)) {
+            return null;
+        }
+
+        $parsed = rescue(fn () => Carbon::createFromFormat('!Y-m-d', $date, 'Asia/Jakarta'), null, false);
+        $today = now('Asia/Jakarta')->startOfDay();
+
+        return $parsed && $parsed->toDateString() === $date
+            && $parsed->lte($today) && $parsed->gte($today->copy()->subDays(60))
+            ? $parsed->toDateString()
+            : null;
     }
 
     public function failed(?Throwable $exception): void
