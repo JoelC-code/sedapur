@@ -53,6 +53,10 @@ class ProcessFridgeScan implements ShouldQueue
             return;
         }
 
+        // Lookup gizi (FatSecret bisa 8 dtk per bahan) dibatasi supaya struk panjang tidak melewati $timeout job;
+        // bahan sesudah batas tetap tersimpan, hanya tanpa info gizi.
+        $nutritionUntil = now()->addSeconds(60);
+
         foreach ($result['items'] as &$item) {
             if (! is_array($item)) {
                 continue;
@@ -87,7 +91,7 @@ class ProcessFridgeScan implements ShouldQueue
 
             $ingredientName = trim((string) ($item['name'] ?? ''));
 
-            if ($ingredientName === '') {
+            if ($ingredientName === '' || now()->greaterThan($nutritionUntil)) {
                 $item['nutrition'] = null;
 
                 continue;

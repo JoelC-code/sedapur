@@ -57,6 +57,10 @@ class ProcessReceiptScan implements ShouldQueue
         $result['total'] = ReceiptPriceNormalizer::receiptTotal($result['total'] ?? 0);
         $result['purchase_date'] = $this->plausibleDate($result['purchase_date'] ?? null);
 
+        // Lookup gizi (FatSecret bisa 8 dtk per bahan) dibatasi supaya struk panjang tidak melewati $timeout job;
+        // bahan sesudah batas tetap tersimpan, hanya tanpa info gizi.
+        $nutritionUntil = now()->addSeconds(60);
+
         foreach ($result['items'] as &$item) {
             if (! is_array($item)) {
                 continue;
@@ -97,7 +101,7 @@ class ProcessReceiptScan implements ShouldQueue
                 (string) ($item['name'] ?? '')
             );
 
-            if ($ingredientName === '') {
+            if ($ingredientName === '' || now()->greaterThan($nutritionUntil)) {
                 $item['nutrition'] = null;
 
                 continue;

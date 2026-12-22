@@ -254,6 +254,33 @@ it('fails a scan with no items at once instead of asking Gemini again', function
     'fridge' => [ProcessFridgeScan::class, FridgeScan::class, GeminiFridgeService::class],
 ]);
 
+it('keeps every scanned item but stops nutrition lookups after one minute', function () {
+    Http::fake(['storage.test/*' => Http::response('image-bytes')]);
+    $scan = ReceiptScan::create(['user_id' => '00000000-0000-4000-8000-00000000000a', 'household_id' => 1, 'status' => 'processing', 'image_path' => '1/struk.jpg']);
+    $gemini = Mockery::mock(GeminiReceiptService::class);
+    $gemini->shouldReceive('extract')->andReturn(['purchase_date' => null, 'total' => 0, 'items' => [
+        ['name' => 'Bayam', 'quantity' => 1, 'unit' => 'ikat', 'unit_price' => 3000, 'total_price' => 3000, 'category' => 'sayur', 'is_food' => true],
+        ['name' => 'Tahu', 'quantity' => 4, 'unit' => 'buah', 'unit_price' => 1000, 'total_price' => 4000, 'category' => 'lainnya', 'is_food' => true],
+    ]]);
+    $lookups = [];
+    $nutrition = Mockery::mock(NutritionLookupService::class);
+    $nutrition->shouldReceive('search')->andReturnUsing(function (string $name) use (&$lookups) {
+        $lookups[] = $name;
+        $this->travel(61)->seconds();
+
+        return ['status' => 'success', 'data' => ['calories' => 23]];
+    });
+
+    (new ProcessReceiptScan($scan->id, 'https://storage.test/struk.jpg'))->handle($gemini, $nutrition);
+
+    $items = $scan->fresh()->result['items'];
+    expect($lookups)->toBe(['Bayam'])
+        ->and($items)->toHaveCount(2)
+        ->and($items[0]['nutrition']['data']['calories'])->toBe(23)
+        ->and($items[1]['name'])->toBe('Tahu')
+        ->and($items[1]['nutrition'])->toBeNull();
+});
+
 it('keeps only a plausible purchase date from the receipt', function (string $date, bool $kept) {
     $this->travelTo(Carbon::parse('2026-12-22 10:00', 'Asia/Jakarta'));
     Http::fake(['storage.test/*' => Http::response('image-bytes')]);
