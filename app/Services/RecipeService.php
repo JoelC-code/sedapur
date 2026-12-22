@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Exceptions\SupabaseException;
 use Illuminate\Support\Str;
 
 /**
@@ -77,44 +78,48 @@ class RecipeService
     public function generateFromFridge(string $accessToken, int $householdId, array $fridgeItems): array
     {
         $generated = $this->gemini->generate($fridgeItems);
-        $ids = [];
 
-        foreach ($generated as $recipe) {
-            $inserted = $this->supabase->insert($accessToken, 'recipes', [
-                'household_id' => $householdId,
-                'name' => $recipe['name'],
-                'description' => $recipe['description'] !== '' ? $recipe['description'] : null,
-                'steps' => $recipe['steps'],
-                'servings' => $recipe['servings'],
-                'cook_minutes' => $recipe['cook_minutes'],
-                'calories_per_serving' => $recipe['calories_per_serving'],
-                'protein_per_serving' => $recipe['protein_per_serving'],
-                'carbs_per_serving' => $recipe['carbs_per_serving'],
-                'fat_per_serving' => $recipe['fat_per_serving'],
-                'is_ai_generated' => true,
-                'is_saved' => false,
-            ], 'id');
+        $inserted = $this->supabase->insertMany($accessToken, 'recipes', array_map(fn (array $recipe): array => [
+            'household_id' => $householdId,
+            'name' => $recipe['name'],
+            'description' => $recipe['description'] !== '' ? $recipe['description'] : null,
+            'steps' => $recipe['steps'],
+            'servings' => $recipe['servings'],
+            'cook_minutes' => $recipe['cook_minutes'],
+            'calories_per_serving' => $recipe['calories_per_serving'],
+            'protein_per_serving' => $recipe['protein_per_serving'],
+            'carbs_per_serving' => $recipe['carbs_per_serving'],
+            'fat_per_serving' => $recipe['fat_per_serving'],
+            'is_ai_generated' => true,
+            'is_saved' => false,
+        ], $generated), 'id');
 
-            $recipeId = (int) ($inserted['id'] ?? 0);
+        $ids = array_map(fn (array $row): int => (int) $row['id'], $inserted);
+        $ingredients = [];
 
-            if ($recipeId <= 0) {
-                continue;
-            }
-
-            $ids[] = $recipeId;
-
-            foreach ($recipe['ingredients'] as $index => $ingredient) {
-                $this->supabase->insert($accessToken, 'recipe_ingredients', [
-                    'recipe_id' => $recipeId,
+        // PostgREST mengembalikan baris sesuai urutan yang dikirim, jadi $ids[$idx] milik $generated[$idx].
+        foreach ($generated as $idx => $recipe) {
+            foreach ($recipe['ingredients'] as $sortOrder => $ingredient) {
+                $ingredients[] = [
+                    'recipe_id' => $ids[$idx],
                     'household_id' => $householdId,
                     'name' => $ingredient['name'],
                     'amount_text' => $ingredient['amount_text'],
                     'quantity' => $ingredient['quantity'],
                     'unit' => $ingredient['unit'],
                     'grams' => $ingredient['grams'],
-                    'sort_order' => $index,
-                ], 'id');
+                    'sort_order' => $sortOrder,
+                ];
             }
+        }
+
+        try {
+            $this->supabase->insertMany($accessToken, 'recipe_ingredients', $ingredients, 'id');
+        } catch (SupabaseException $e) {
+            // Jangan tinggalkan resep tanpa bahan.
+            $this->supabase->delete($accessToken, 'recipes', ['id' => 'in.('.implode(',', $ids).')']);
+
+            throw $e;
         }
 
         return $ids;

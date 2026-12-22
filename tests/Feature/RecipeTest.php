@@ -157,15 +157,42 @@ it('generates recipes from fridge items via Gemini and saves them to Supabase', 
 
     Http::assertSent(fn (Request $request): bool => $request->method() === 'POST'
         && str_contains($request->url(), '/rest/v1/recipes')
-        && $request['name'] === 'Tumis bayam bawang putih'
-        && $request['is_ai_generated'] === true);
+        && $request[0]['name'] === 'Tumis bayam bawang putih'
+        && $request[0]['is_ai_generated'] === true);
 
+    // Semua bahan dalam satu request, tidak satu request per bahan.
     Http::assertSent(fn (Request $request): bool => $request->method() === 'POST'
         && str_contains($request->url(), '/rest/v1/recipe_ingredients')
-        && $request['name'] === 'Bawang putih'
-        && $request['amount_text'] === '3 siung'
-        && $request['unit'] === 'g'
-        && $request['quantity'] === 15.0);
+        && collect($request->data())->contains(fn (array $row): bool => $row['recipe_id'] === 42
+            && $row['name'] === 'Bawang putih'
+            && $row['amount_text'] === '3 siung'
+            && $row['unit'] === 'g'
+            && $row['quantity'] === 15.0));
+    expect(Http::recorded(fn (Request $request): bool => str_contains($request->url(), '/rest/v1/recipe_ingredients')))->toHaveCount(1);
+});
+
+it('removes the new recipes when their ingredients cannot be saved', function () {
+    Http::fake([
+        'test.supabase.co/rest/v1/food_items*' => Http::response([sampleFridgeRow()]),
+        'generativelanguage.googleapis.com/*' => Http::response(['candidates' => [['content' => ['parts' => [['text' => json_encode(['recipes' => [[
+            'name' => 'Tumis bayam', 'description' => '', 'servings' => 2, 'cook_minutes' => 10,
+            'calories_per_serving' => 100, 'protein_per_serving' => 5, 'carbs_per_serving' => 5, 'fat_per_serving' => 5,
+            'ingredients' => [['name' => 'Bayam', 'amount_text' => '1 ikat', 'quantity' => 1, 'unit' => 'ikat', 'grams' => 150]],
+            'steps' => ['Cuci.', 'Tumis.', 'Sajikan.'],
+        ]]])]]]]]]),
+        'test.supabase.co/rest/v1/recipes*' => fn (Request $request) => $request->method() === 'DELETE'
+            ? Http::response([['id' => 42]])
+            : Http::response([['id' => 42]], 201),
+        'test.supabase.co/rest/v1/recipe_ingredients*' => Http::response(['message' => 'boom'], 500),
+    ]);
+
+    $this->withSession(supabaseSession())
+        ->post('/resep/buat')
+        ->assertRedirect(route('recipes.index'))
+        ->assertSessionHas('status', 'Resep belum bisa disimpan. Coba lagi sebentar.');
+
+    Http::assertSent(fn (Request $request): bool => $request->method() === 'DELETE'
+        && str_contains(urldecode($request->url()), '/rest/v1/recipes?id=in.(42)'));
 });
 
 it('refuses to generate recipes when the fridge is empty', function () {
