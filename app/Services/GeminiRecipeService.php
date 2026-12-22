@@ -113,6 +113,11 @@ PROMPT;
                     ]],
                     'generationConfig' => [
                         'responseMimeType' => 'application/json',
+                        'responseSchema' => [
+                            'type' => 'OBJECT',
+                            'properties' => ['recipes' => ['type' => 'ARRAY', 'items' => self::recipeSchema()]],
+                            'required' => ['recipes'],
+                        ],
                         'temperature' => 0.4,
                     ],
                 ]);
@@ -155,6 +160,50 @@ PROMPT;
         }
 
         return $recipes;
+    }
+
+    /**
+     * Skema structured output untuk satu resep. Dipakai juga oleh GeminiMealPlanService.
+     *
+     * @return array<string, mixed>
+     */
+    public static function recipeSchema(): array
+    {
+        $number = ['type' => 'NUMBER'];
+        $integer = ['type' => 'INTEGER'];
+
+        return [
+            'type' => 'OBJECT',
+            'properties' => [
+                'name' => ['type' => 'STRING'],
+                'description' => ['type' => 'STRING'],
+                'servings' => $integer,
+                'cook_minutes' => $integer,
+                'calories_per_serving' => $number,
+                'protein_per_serving' => $number,
+                'carbs_per_serving' => $number,
+                'fat_per_serving' => $number,
+                'ingredients' => [
+                    'type' => 'ARRAY',
+                    'items' => [
+                        'type' => 'OBJECT',
+                        'properties' => [
+                            'name' => ['type' => 'STRING'],
+                            'amount_text' => ['type' => 'STRING'],
+                            'quantity' => $number,
+                            'unit' => ['type' => 'STRING', 'enum' => FoodItemService::UNITS],
+                            'grams' => $number,
+                        ],
+                        'required' => ['name', 'amount_text', 'quantity', 'unit', 'grams'],
+                    ],
+                ],
+                'steps' => ['type' => 'ARRAY', 'items' => ['type' => 'STRING']],
+            ],
+            'required' => [
+                'name', 'description', 'servings', 'cook_minutes', 'calories_per_serving',
+                'protein_per_serving', 'carbs_per_serving', 'fat_per_serving', 'ingredients', 'steps',
+            ],
+        ];
     }
 
     /**

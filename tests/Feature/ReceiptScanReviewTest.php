@@ -4,6 +4,7 @@ use App\Jobs\ProcessReceiptScan;
 use App\Models\FridgeScan;
 use App\Models\ReceiptScan;
 use App\Services\FoodItemService;
+use App\Services\GeminiFridgeService;
 use App\Services\GeminiReceiptService;
 use App\Services\NutritionLookupService;
 use App\Support\DemoData;
@@ -232,6 +233,21 @@ it('keeps only a plausible purchase date from the receipt', function (string $da
     'impossible day' => ['2026-02-31', false],
     'not iso' => ['17/12/26', false],
 ]);
+
+it('limits scanned units and categories to the ones the app knows through the response schema', function (string $service) {
+    Http::fake(['generativelanguage.googleapis.com/*' => Http::response(['candidates' => [[
+        'content' => ['parts' => [['text' => '{"items": []}']]],
+    ]]])]);
+
+    app($service)->extract('image-bytes', 'image/jpeg');
+
+    Http::assertSent(function (Request $request): bool {
+        $item = $request['generationConfig']['responseSchema']['properties']['items']['items'] ?? [];
+
+        return ($item['properties']['unit']['enum'] ?? null) === FoodItemService::UNITS
+            && ($item['properties']['category']['enum'] ?? null) === array_keys(DemoData::CATEGORIES);
+    });
+})->with([GeminiReceiptService::class, GeminiFridgeService::class]);
 
 it('describes every category to Gemini so scans do not fall back to a wrong shelf life', function () {
     expect(array_keys(FoodItemService::CATEGORY_GUIDE))->toEqual(array_keys(DemoData::CATEGORIES))

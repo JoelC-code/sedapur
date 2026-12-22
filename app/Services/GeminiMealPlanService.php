@@ -130,8 +130,28 @@ PROMPT;
                     ]],
                     'generationConfig' => [
                         'responseMimeType' => 'application/json',
+                        'responseSchema' => [
+                            'type' => 'OBJECT',
+                            'properties' => [
+                                'recipes' => ['type' => 'ARRAY', 'items' => array_merge_recursive(
+                                    GeminiRecipeService::recipeSchema(),
+                                    ['properties' => ['key' => ['type' => 'STRING']], 'required' => ['key']],
+                                )],
+                                'schedule' => ['type' => 'ARRAY', 'items' => [
+                                    'type' => 'OBJECT',
+                                    'properties' => [
+                                        'day_offset' => ['type' => 'INTEGER'],
+                                        'meal_time' => ['type' => 'STRING', 'enum' => self::MEAL_TIMES],
+                                        'recipe_key' => ['type' => 'STRING'],
+                                    ],
+                                    'required' => ['day_offset', 'meal_time', 'recipe_key'],
+                                ]],
+                            ],
+                            'required' => ['recipes', 'schedule'],
+                        ],
                         'temperature' => 0.4,
-                        'maxOutputTokens' => 8192,
+                        // 12 resep + 21 jadwal cukup panjang; token "thinking" juga ikut dihitung di batas ini.
+                        'maxOutputTokens' => 32768,
                     ],
                 ]);
         } catch (ConnectionException) {
@@ -140,6 +160,10 @@ PROMPT;
 
         if ($response->failed()) {
             throw new RuntimeException('Gemini tidak dapat dihubungi saat ini.');
+        }
+
+        if ($response->json('candidates.0.finishReason') === 'MAX_TOKENS') {
+            throw new RuntimeException('Rencana menu dari Gemini terpotong. Coba buat ulang.');
         }
 
         $text = $response->json('candidates.0.content.parts.0.text');

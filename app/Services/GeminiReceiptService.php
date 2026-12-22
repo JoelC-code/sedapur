@@ -116,6 +116,7 @@ PROMPT);
                     ],
                     'generationConfig' => [
                         'responseMimeType' => 'application/json',
+                        'responseSchema' => self::responseSchema(),
                         'temperature' => 0.1,
                     ],
                 ]
@@ -151,5 +152,40 @@ PROMPT);
         }
 
         return $result;
+    }
+
+    /**
+     * Skema structured output: Gemini hanya boleh membalas satuan dan kategori yang dikenal aplikasi.
+     *
+     * @return array<string, mixed>
+     */
+    private static function responseSchema(): array
+    {
+        return [
+            'type' => 'OBJECT',
+            'properties' => [
+                'store_name' => ['type' => 'STRING', 'nullable' => true],
+                'purchase_date' => ['type' => 'STRING', 'nullable' => true],
+                'total' => ['type' => 'INTEGER', 'nullable' => true],
+                'items' => [
+                    'type' => 'ARRAY',
+                    'items' => [
+                        'type' => 'OBJECT',
+                        'properties' => [
+                            'name' => ['type' => 'STRING'],
+                            'quantity' => ['type' => 'NUMBER'],
+                            'unit' => ['type' => 'STRING', 'enum' => FoodItemService::UNITS],
+                            'unit_price' => ['type' => 'INTEGER', 'nullable' => true],
+                            'total_price' => ['type' => 'INTEGER', 'nullable' => true],
+                            'weight_grams' => ['type' => 'NUMBER', 'nullable' => true],
+                            'category' => ['type' => 'STRING', 'enum' => array_keys(FoodItemService::CATEGORY_GUIDE)],
+                            'is_food' => ['type' => 'BOOLEAN'],
+                        ],
+                        'required' => ['name', 'quantity', 'unit', 'unit_price', 'total_price', 'weight_grams', 'category', 'is_food'],
+                    ],
+                ],
+            ],
+            'required' => ['store_name', 'purchase_date', 'total', 'items'],
+        ];
     }
 }

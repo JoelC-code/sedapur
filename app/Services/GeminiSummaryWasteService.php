@@ -48,6 +48,14 @@ PROMPT;
                 ]],
                 'generationConfig' => [
                     'responseMimeType' => 'application/json',
+                    'responseSchema' => [
+                        'type' => 'OBJECT',
+                        'properties' => [
+                            'ringkasan' => ['type' => 'STRING'],
+                            'saran' => ['type' => 'ARRAY', 'items' => ['type' => 'STRING']],
+                        ],
+                        'required' => ['ringkasan', 'saran'],
+                    ],
                     'temperature' => 0.4,
                 ],
             ]);

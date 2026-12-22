@@ -1,5 +1,6 @@
 <?php
 
+use App\Services\FoodItemService;
 use Illuminate\Http\Client\Request;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Http;
@@ -186,6 +187,12 @@ it('generates a 7-day meal plan with Gemini and auto-adds missing ingredients to
         ->assertRedirect(route('menu.index', ['minggu' => '2026-11-30']))
         ->assertSessionHas('status', 'Menu 7 hari berhasil disusun dengan AI. 3 bahan yang belum ada di kulkas otomatis masuk ke daftar belanja.');
 
+    // Structured output: satuan bahan dan waktu makan dibatasi ke nilai yang dikenal aplikasi.
+    Http::assertSent(fn (Request $request) => str_contains($request->url(), 'generativelanguage.googleapis.com')
+        && $request['generationConfig']['responseSchema']['properties']['schedule']['items']['properties']['meal_time']['enum'] === ['pagi', 'siang', 'malam']
+        && $request['generationConfig']['responseSchema']['properties']['recipes']['items']['properties']['ingredients']['items']['properties']['unit']['enum'] === FoodItemService::UNITS
+        && in_array('key', $request['generationConfig']['responseSchema']['properties']['recipes']['items']['required'], true));
+
     // Pastikan 21 slot makan tersimpan sekaligus.
     Http::assertSent(fn (Request $request) => $request->method() === 'POST'
         && str_contains($request->url(), '/rest/v1/meal_plan_items')
@@ -205,6 +212,26 @@ it('generates a 7-day meal plan with Gemini and auto-adds missing ingredients to
             && $rows[1]['name'] === 'Daun bawang' && $rows[1]['quantity'] === 2.0 && $rows[1]['unit'] === 'ikat'
             && $rows[2]['name'] === 'Tahu putih' && $rows[2]['quantity'] === 4.0;
     });
+});
+
+it('tells the user to retry and saves nothing when the Gemini menu is cut off', function () {
+    Http::fake([
+        'generativelanguage.googleapis.com/*' => Http::response(['candidates' => [[
+            'finishReason' => 'MAX_TOKENS',
+            'content' => ['parts' => [['text' => '{"recipes": [{"key": "r1", "name": "Sup']]],
+        ]]]),
+        'test.supabase.co/rest/v1/food_items*' => Http::response([
+            ['id' => 1, 'name' => 'Bayam', 'category' => 'sayur', 'quantity' => 2, 'initial_quantity' => 2, 'unit' => 'ikat', 'weight_grams' => null, 'price' => null,
+                'purchased_at' => '2026-12-01', 'expires_at' => '2026-12-04', 'input_source' => 'manual', 'status' => 'tersedia', 'added_by' => null],
+        ]),
+    ]);
+
+    $this->withSession(supabaseSession())
+        ->post('/menu/buat', ['week_start' => '2026-11-30'])
+        ->assertRedirect(route('menu.index', ['minggu' => '2026-11-30']))
+        ->assertSessionHas('status', 'Rencana menu dari Gemini terpotong. Coba buat ulang.');
+
+    Http::assertNotSent(fn (Request $request) => $request->method() === 'POST' && str_contains($request->url(), '/rest/v1/'));
 });
 
 it('syncs newly missing weekly menu ingredients into the shopping list on demand', function () {
