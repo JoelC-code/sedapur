@@ -125,6 +125,7 @@ it('generates a 7-day meal plan with Gemini and auto-adds missing ingredients to
                     ['name' => 'Tahu putih', 'amount_text' => '4 buah', 'quantity' => 4, 'unit' => 'buah', 'grams' => 200],
                     ['name' => 'Daun bawang', 'amount_text' => '1 ikat', 'quantity' => 1, 'unit' => 'ikat', 'grams' => 30],
                     ['name' => 'Wortel', 'amount_text' => '2 buah', 'quantity' => 2, 'unit' => 'buah', 'grams' => 150],
+                    ['name' => 'Garam', 'amount_text' => '1 sdt', 'quantity' => 5, 'unit' => 'g', 'grams' => 5],
                 ],
                 'steps' => ['Didihkan air.', 'Masukkan wortel dan tahu.', 'Taburi daun bawang.'],
             ],
@@ -185,7 +186,7 @@ it('generates a 7-day meal plan with Gemini and auto-adds missing ingredients to
     $this->withSession(supabaseSession())
         ->post('/menu/buat', ['week_start' => '2026-11-30'])
         ->assertRedirect(route('menu.index', ['minggu' => '2026-11-30']))
-        ->assertSessionHas('status', 'Menu 7 hari berhasil disusun dengan AI. 3 bahan yang belum ada di kulkas otomatis masuk ke daftar belanja.');
+        ->assertSessionHas('status', 'Menu 7 hari berhasil disusun dengan AI. 4 bahan yang belum ada di kulkas otomatis masuk ke daftar belanja.');
 
     // Structured output: satuan bahan dan waktu makan dibatasi ke nilai yang dikenal aplikasi.
     Http::assertSent(fn (Request $request) => str_contains($request->url(), 'generativelanguage.googleapis.com')
@@ -199,18 +200,16 @@ it('generates a 7-day meal plan with Gemini and auto-adds missing ingredients to
         && count($request->data()) === 21
         && $request->data()[0]['priority_ingredients'] === ['Bayam segar']);
 
-    // Bayam sudah ada di kulkas, Wortel sudah ada di daftar belanja -> yang masuk hanya Telur ayam, Daun bawang (digabung 2 ikat), dan Tahu putih.
+    // 21 slot: r1 dijadwalkan 11 kali, r2 10 kali (2 dari Gemini, sisanya diisi bergantian).
+    // Bayam: butuh 11 ikat, kulkas punya 2 -> beli 9. Wortel sudah di daftar belanja, Garam bumbu dasar -> dilewati.
     Http::assertSent(function (Request $request): bool {
         if ($request->method() !== 'POST' || ! str_contains($request->url(), '/rest/v1/shopping_list_items')) {
             return false;
         }
 
-        $rows = $request->data();
+        $rows = array_map(fn (array $row): string => "{$row['name']} {$row['quantity']} {$row['unit']}", $request->data());
 
-        return count($rows) === 3
-            && $rows[0]['name'] === 'Telur ayam' && $rows[0]['quantity'] === 2.0
-            && $rows[1]['name'] === 'Daun bawang' && $rows[1]['quantity'] === 2.0 && $rows[1]['unit'] === 'ikat'
-            && $rows[2]['name'] === 'Tahu putih' && $rows[2]['quantity'] === 4.0;
+        return $rows === ['Bayam 9 ikat', 'Telur ayam 22 butir', 'Daun bawang 21 ikat', 'Tahu putih 40 buah'];
     });
 });
 
@@ -242,18 +241,21 @@ it('syncs newly missing weekly menu ingredients into the shopping list on demand
             'meal_plan_items' => [
                 ['recipe_id' => 101],
                 ['recipe_id' => 102],
+                ['recipe_id' => 101],
             ],
         ]]),
         'test.supabase.co/rest/v1/recipe_ingredients*' => Http::response([
-            ['name' => 'Bawang merah', 'quantity' => 5, 'unit' => 'buah'],
-            ['name' => 'Kecap manis', 'quantity' => 1, 'unit' => 'botol'],
+            ['recipe_id' => 101, 'name' => 'Bawang merah', 'quantity' => 5, 'unit' => 'buah'],
+            ['recipe_id' => 101, 'name' => 'Gula pasir', 'quantity' => 10, 'unit' => 'g'],
+            ['recipe_id' => 102, 'name' => 'Kecap manis', 'quantity' => 1, 'unit' => 'botol'],
+            ['recipe_id' => 102, 'name' => 'Bawang merah', 'quantity' => 1, 'unit' => 'kg'],
         ]),
         'test.supabase.co/rest/v1/shopping_list_items*' => function (Request $request) {
             if ($request->method() === 'GET') {
                 return Http::response([]);
             }
 
-            return Http::response([['id' => 1], ['id' => 2]], 201);
+            return Http::response(array_map(fn (int $i) => ['id' => $i], range(1, count($request->data()))), 201);
         },
     ]);
 
@@ -261,5 +263,11 @@ it('syncs newly missing weekly menu ingredients into the shopping list on demand
         ->from(route('shopping.index'))
         ->post('/menu/belanja')
         ->assertRedirect(route('shopping.index'))
-        ->assertSessionHas('status', '2 bahan dari menu minggu ini yang belum ada di kulkas ditambahkan ke daftar belanja.');
+        ->assertSessionHas('status', '3 bahan dari menu minggu ini yang belum ada di kulkas ditambahkan ke daftar belanja.');
+
+    // Resep 101 dijadwalkan 2 kali; satuan berbeda tetap baris sendiri; gula pasir bumbu dasar.
+    Http::assertSent(fn (Request $request) => $request->method() === 'POST'
+        && str_contains($request->url(), '/rest/v1/shopping_list_items')
+        && array_map(fn (array $row): string => "{$row['name']} {$row['quantity']} {$row['unit']}", $request->data())
+            === ['Bawang merah 10 buah', 'Kecap manis 1 botol', 'Bawang merah 1 kg']);
 });

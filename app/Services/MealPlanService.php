@@ -197,10 +197,12 @@ class MealPlanService
 
         $this->supabase->insertMany($accessToken, 'meal_plan_items', $mealItemPayloads, 'id');
 
+        // Resep yang dijadwalkan 3 kali butuh bahannya 3 kali; resep yang tidak dijadwalkan tidak dibeli.
+        $timesByIndex = array_count_values(array_column($generated['schedule'], 'recipe_index'));
         $allIngredients = [];
-        foreach ($generated['recipes'] as $recipe) {
+        foreach ($generated['recipes'] as $idx => $recipe) {
             foreach ($recipe['ingredients'] as $ingredient) {
-                $allIngredients[] = $ingredient;
+                $allIngredients[] = [...$ingredient, 'times' => $timesByIndex[$idx] ?? 0];
             }
         }
 
@@ -233,83 +235,89 @@ class MealPlanService
             return null;
         }
 
-        $recipeIds = array_values(array_unique(array_filter(array_map(
+        // Berapa kali tiap resep dijadwalkan minggu ini.
+        $timesByRecipe = array_count_values(array_filter(array_map(
             fn (array $item): int => (int) ($item['recipe_id'] ?? 0),
             is_array($plans[0]['meal_plan_items'] ?? null) ? $plans[0]['meal_plan_items'] : [],
-        ))));
+        )));
 
-        if ($recipeIds === []) {
+        if ($timesByRecipe === []) {
             return 0;
         }
 
         $ingredientRows = $this->supabase->select($accessToken, 'recipe_ingredients', [
-            'select' => 'name,quantity,unit',
+            'select' => 'recipe_id,name,quantity,unit',
             'household_id' => "eq.{$householdId}",
-            'recipe_id' => 'in.('.implode(',', $recipeIds).')',
+            'recipe_id' => 'in.('.implode(',', array_keys($timesByRecipe)).')',
         ]);
 
-        return $this->syncIngredientsToShoppingList($accessToken, $householdId, $ingredientRows, $fridgeItems);
+        $ingredients = array_map(
+            fn (array $row): array => [...$row, 'times' => $timesByRecipe[(int) ($row['recipe_id'] ?? 0)] ?? 0],
+            $ingredientRows,
+        );
+
+        return $this->syncIngredientsToShoppingList($accessToken, $householdId, $ingredients, $fridgeItems);
     }
 
     /**
+     * Masukkan kekurangan bahan menu ke daftar belanja.
+     *
+     * Kebutuhan dijumlahkan per nama + satuan (dikali "times", berapa kali resepnya dijadwalkan), lalu dikurangi
+     * stok kulkas dengan satuan yang sama. Stok dengan satuan lain tidak bisa dibandingkan, jadi dianggap cukup.
+     * Bumbu dasar dan bahan yang sudah ada di daftar belanja (belum dicentang) dilewati.
+     *
      * @param  list<array<string, mixed>>  $ingredients
      * @param  list<array<string, mixed>>  $fridgeItems
      */
     private function syncIngredientsToShoppingList(string $accessToken, int $householdId, array $ingredients, array $fridgeItems): int
     {
-        $aggregated = [];
+        $needed = [];
 
         foreach ($ingredients as $ingredient) {
             $name = trim((string) ($ingredient['name'] ?? ''));
+            $times = (int) ($ingredient['times'] ?? 1);
 
-            if ($name === '' || $this->recipes->matchFridgeItem($name, $fridgeItems) !== null) {
+            if ($name === '' || $times < 1 || $this->recipes->isPantryStaple($name)) {
                 continue;
             }
 
-            $key = mb_strtolower($name);
             $unit = in_array($ingredient['unit'] ?? '', FoodItemService::UNITS, true) ? (string) $ingredient['unit'] : 'buah';
-            $qty = max(0.01, round((float) ($ingredient['quantity'] ?? 1), 2));
-
-            if (! isset($aggregated[$key])) {
-                $aggregated[$key] = ['name' => $name, 'quantity' => $qty, 'unit' => $unit];
-            } elseif ($aggregated[$key]['unit'] === $unit) {
-                $aggregated[$key]['quantity'] = round($aggregated[$key]['quantity'] + $qty, 2);
-            }
+            $key = mb_strtolower($name).'|'.$unit;
+            $needed[$key] ??= ['name' => $name, 'quantity' => 0.0, 'unit' => $unit];
+            $needed[$key]['quantity'] += max(0.01, (float) ($ingredient['quantity'] ?? 1)) * $times;
         }
 
-        if ($aggregated === []) {
+        if ($needed === []) {
             return 0;
         }
 
-        $existingUnchecked = array_filter(
-            $this->shoppingList->forHousehold($accessToken, $householdId),
-            fn (array $item): bool => ! $item['dicentang'],
+        $listedNames = array_map(
+            fn (array $item): string => mb_strtolower(trim((string) $item['nama'])),
+            array_filter($this->shoppingList->forHousehold($accessToken, $householdId), fn (array $item): bool => ! $item['dicentang']),
         );
 
         $toInsert = [];
 
-        foreach ($aggregated as $missing) {
-            $alreadyListed = false;
-            $needle = mb_strtolower($missing['name']);
+        foreach ($needed as $item) {
+            $inFridge = array_filter($fridgeItems, fn (array $fridgeItem): bool => $this->recipes->matchFridgeItem($item['name'], [$fridgeItem]) !== null);
+            $sameUnit = array_filter($inFridge, fn (array $fridgeItem): bool => ($fridgeItem['satuan'] ?? null) === $item['unit']);
 
-            foreach ($existingUnchecked as $existing) {
-                $haystack = mb_strtolower(trim((string) $existing['nama']));
-                // Sama persis saja: "telur" di daftar tidak boleh menutupi "telur puyuh" yang memang perlu dibeli.
-                if ($haystack === $needle) {
-                    $alreadyListed = true;
-                    break;
-                }
+            if (count($sameUnit) < count($inFridge)) {
+                continue;
             }
 
-            if ($alreadyListed) {
+            $shortfall = round($item['quantity'] - array_sum(array_map(fn (array $fridgeItem): float => (float) ($fridgeItem['jumlah_angka'] ?? 0), $sameUnit)), 2);
+
+            // Sama persis saja: "telur" di daftar tidak boleh menutupi "telur puyuh" yang memang perlu dibeli.
+            if ($shortfall <= 0 || in_array(mb_strtolower($item['name']), $listedNames, true)) {
                 continue;
             }
 
             $toInsert[] = [
                 'household_id' => $householdId,
-                'name' => $missing['name'],
-                'quantity' => $missing['quantity'],
-                'unit' => $missing['unit'],
+                'name' => $item['name'],
+                'quantity' => $shortfall,
+                'unit' => $item['unit'],
             ];
         }
 

@@ -14,6 +14,12 @@ class RecipeService
 
     private const FALLBACK_SERVING_GRAMS = 250.0;
 
+    /** Bumbu dasar yang hampir selalu ada di dapur; tidak dimasukkan ke daftar belanja secara otomatis. */
+    private const PANTRY_STAPLES = [
+        'air', 'air putih', 'air matang', 'es batu', 'garam', 'gula', 'gula pasir', 'minyak', 'minyak goreng',
+        'merica', 'merica bubuk', 'lada', 'lada bubuk', 'penyedap', 'penyedap rasa', 'kaldu bubuk',
+    ];
+
     public function __construct(
         private SupabaseService $supabase,
         private GeminiRecipeService $gemini,
@@ -150,7 +156,7 @@ class RecipeService
         $added = 0;
 
         foreach ($recipe['bahan'] as $ingredient) {
-            if ($ingredient['ada']) {
+            if ($ingredient['ada'] || $this->isPantryStaple((string) $ingredient['nama'])) {
                 continue;
             }
 
@@ -247,6 +253,11 @@ class RecipeService
             'bahan' => $ingredients,
             'langkah' => $steps,
         ];
+    }
+
+    public function isPantryStaple(string $name): bool
+    {
+        return in_array(mb_strtolower(trim($name)), self::PANTRY_STAPLES, true);
     }
 
     /**
