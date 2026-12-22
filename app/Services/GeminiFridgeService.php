@@ -49,8 +49,9 @@ Rules:
    bungkus). Use "buah" if unsure.
 5. category must be exactly one of these keys:
 {{CATEGORIES}}
-6. weight_grams: only fill in if a weight or volume is clearly printed on a
-   visible label. Otherwise use null. Do not guess.
+6. weight_grams: the size of ONE package in grams (or ml for liquids), only
+   if it is clearly printed on a visible label (6 cans of "189 ml" -> 189,
+   quantity 6). Otherwise use null. Do not guess.
 7. unit_price is always 0 (prices cannot be seen in a fridge photo).
 8. is_food is false for non-food things (containers, condiments' empty
    bottles, medicine, ice trays, etc.). Include them only if clearly
@@ -121,19 +122,9 @@ PROMPT);
             ! is_array($result['items'])
         ) {
             throw new RuntimeException(
-                'Invalid receipt JSON structure.'
+                'Invalid fridge JSON structure.'
             );
         }
-
-        foreach ($result['items'] as &$item) {
-            if (($item['quantity'] ?? 0) <= 0) {
-                $item['quantity'] = 1;
-            }
-            if (($item['weight_grams'] ?? 0) <= 0) {
-                $item['weight_grams'] = null;
-            }
-        }
-        unset($item);
 
         return $result;
     }

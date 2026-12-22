@@ -33,6 +33,16 @@ it('maps unit spellings to the standard unit and rejects kitchen measures', func
     'empty' => [null, null],
 ]);
 
+it('turns the size of one package into the weight of everything added', function (mixed $perUnit, float $quantity, string $unit, ?float $expected) {
+    expect(ReceiptPriceNormalizer::totalWeight($perUnit, $quantity, $unit))->toBe($expected);
+})->with([
+    'six cans of 189 ml' => [189, 6, 'kaleng', 1134.0],
+    'one bag of 1 kg' => [1000, 1, 'bungkus', 1000.0],
+    'measured unit keeps the label size' => [500, 500, 'g', 500.0],
+    'no size printed' => [null, 3, 'botol', null],
+    'zero is not a size' => [0, 2, 'botol', null],
+]);
+
 it('normalizes unit prices including small rupiah amounts and formatted strings', function (mixed $input, int $expected) {
     expect(ReceiptPriceNormalizer::unitPrice($input))->toBe($expected);
 })->with([

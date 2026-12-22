@@ -30,6 +30,7 @@ Return JSON with this exact structure:
             "unit": "ikat",
             "unit_price": 3000,
             "total_price": 6000,
+            "weight_grams": null,
             "category": "sayur",
             "is_food": true
         }
@@ -53,6 +54,8 @@ Rules:
    A size printed in the product line (e.g. "1 500 ml x 7,000" or "Teh 350ml")
    is the package size, not the quantity: quantity is the number of packages
    (here 1) and unit is the package (botol, kotak, bungkus or kaleng).
+   Put the size of ONE package in weight_grams, in grams or ml
+   ("GULAKU 1KG" -> 1000, "TEH 350ML" -> 350). Use null if no size is printed.
 6. Prices must be numeric, without currency symbols.
    For a receipt line written as <quantity> <unit> x <unit price>,
    set the fields to the parsed quantity, normalized unit, numeric unit price,

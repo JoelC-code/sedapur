@@ -39,6 +39,21 @@ class ReceiptPriceNormalizer
         return self::knownUnit($value) ?? 'buah';
     }
 
+    /**
+     * weight_grams di aplikasi adalah berat semua bahan saat ditambahkan, sedangkan Gemini membaca ukuran
+     * satu kemasan dari label (6 kaleng x 189 ml). Untuk satuan takaran (g, ml, ...) jumlahnya sudah beratnya.
+     */
+    public static function totalWeight(mixed $perUnit, float $quantity, string $unit): ?float
+    {
+        if (! is_numeric($perUnit) || (float) $perUnit <= 0) {
+            return null;
+        }
+
+        return in_array($unit, FoodItemService::MEASURED_UNITS, true)
+            ? (float) $perUnit
+            : round((float) $perUnit * $quantity, 2);
+    }
+
     public static function unitPrice(mixed $value): int
     {
         return self::parseRupiah($value);

@@ -79,6 +79,7 @@ class ProcessReceiptScan implements ShouldQueue
             $item['unit'] = $unit;
             $item['unit_price'] = $unitPrice;
             $item['total_price'] = ReceiptPriceNormalizer::lineTotal($quantity, $unitPrice);
+            $item['weight_grams'] = ReceiptPriceNormalizer::totalWeight($item['weight_grams'] ?? null, $quantity, $unit);
             $item['category'] = array_key_exists($category, DemoData::CATEGORIES) ? $category : 'lainnya';
 
             if (($item['is_food'] ?? false) !== true) {

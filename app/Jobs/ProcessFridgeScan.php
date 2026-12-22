@@ -18,9 +18,10 @@ use Throwable;
 
 class ProcessFridgeScan implements ShouldQueue
 {
-    use Queueable, Dispatchable, InteractsWithQueue, SerializesModels;
+    use Dispatchable, InteractsWithQueue, Queueable, SerializesModels;
 
     public int $tries = 3;
+
     public int $timeout = 150;
 
     public function __construct(
@@ -28,7 +29,7 @@ class ProcessFridgeScan implements ShouldQueue
         public string $signedUrl
     ) {}
 
-public function handle(
+    public function handle(
         GeminiFridgeService $gemini,
         NutritionLookupService $nutrition,
     ): void {
@@ -59,10 +60,7 @@ public function handle(
                 ? (float) $item['quantity']
                 : 1;
 
-            // Weight must be null or > 0
-            $weight = is_numeric($item['weight_grams'] ?? null) && (float) $item['weight_grams'] > 0
-                ? (float) $item['weight_grams']
-                : null;
+            $unit = ReceiptPriceNormalizer::unit($item['unit'] ?? 'buah');
 
             // Category must be a real key, otherwise fall back
             $category = (string) ($item['category'] ?? 'lainnya');
@@ -71,15 +69,16 @@ public function handle(
             }
 
             $item['quantity'] = $quantity;
-            $item['unit'] = ReceiptPriceNormalizer::unit($item['unit'] ?? 'buah');
+            $item['unit'] = $unit;
             $item['unit_price'] = 0;     // no prices in a fridge photo
             $item['total_price'] = 0;
-            $item['weight_grams'] = $weight;
+            $item['weight_grams'] = ReceiptPriceNormalizer::totalWeight($item['weight_grams'] ?? null, $quantity, $unit);
             $item['category'] = $category;
             $item['is_food'] = ($item['is_food'] ?? true) === true;
 
             if (! $item['is_food']) {
                 $item['nutrition'] = null;
+
                 continue;
             }
 
@@ -87,6 +86,7 @@ public function handle(
 
             if ($ingredientName === '') {
                 $item['nutrition'] = null;
+
                 continue;
             }
 
@@ -121,4 +121,3 @@ public function handle(
             ]);
     }
 }
-
