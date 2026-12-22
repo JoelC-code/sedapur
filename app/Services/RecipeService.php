@@ -270,15 +270,9 @@ class RecipeService
                 continue;
             }
 
-            if ($haystack === $needle) {
-                return $item;
-            }
-
-            if (mb_strlen($needle) >= 4 && str_contains($haystack, $needle)) {
-                return $item;
-            }
-
-            if (mb_strlen($haystack) >= 4 && str_contains($needle, $haystack)) {
+            // Cocok bila sama persis atau satu nama adalah awal kata nama lainnya ("telur" ~ "telur ayam").
+            // Potongan di tengah kata tidak dihitung: "ayam" bukan "bayam", "tomat" bukan "saus tomat".
+            if (str_starts_with($haystack.' ', $needle.' ') || str_starts_with($needle.' ', $haystack.' ')) {
                 return $item;
             }
         }

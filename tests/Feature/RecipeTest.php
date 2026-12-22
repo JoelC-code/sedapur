@@ -1,5 +1,6 @@
 <?php
 
+use App\Services\RecipeService;
 use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\Http;
 
@@ -90,6 +91,19 @@ it('shows recipe detail matched against available fridge items', function () {
         ->assertSee('Daun bawang · belum ada')
         ->assertSee('+1 ke belanja');
 });
+
+it('matches fridge items by leading words, not by a piece of another word', function (string $ingredient, string $fridgeName, bool $matches) {
+    $match = app(RecipeService::class)->matchFridgeItem($ingredient, [['nama' => $fridgeName]]);
+
+    expect($match !== null)->toBe($matches);
+})->with([
+    'same name' => ['Bayam', 'bayam', true],
+    'shorter ingredient' => ['Telur', 'Telur Ayam', true],
+    'shorter fridge name' => ['Telur ayam kampung', 'Telur Ayam', true],
+    'inside another word' => ['Ayam', 'Bayam', false],
+    'second word only' => ['Ayam', 'Telur Ayam', false],
+    'different product' => ['Saus tomat', 'Tomat', false],
+]);
 
 it('returns 404 when a recipe does not exist', function () {
     Http::fake([
