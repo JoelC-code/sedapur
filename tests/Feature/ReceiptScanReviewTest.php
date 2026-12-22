@@ -10,6 +10,7 @@ use App\Services\GeminiReceiptService;
 use App\Services\NutritionLookupService;
 use App\Support\DemoData;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\Client\Factory;
 use Illuminate\Http\Client\Request;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Http;
@@ -103,6 +104,27 @@ it('shows price, expiry, details and an empty nutrition card for fridge scans', 
         ->assertSee('Detail info')
         ->assertSee('Informasi Gizi')
         ->assertSee('Informasi Gizi tidak ditemukan');
+});
+
+it('leaves a fridge scan item unticked when the fridge already has it', function () {
+    Http::swap(new Factory);
+    Http::preventStrayRequests();
+    Http::fake([
+        'test.supabase.co/rest/v1/household_members*' => Http::response([]),
+        'test.supabase.co/rest/v1/households*' => Http::response([['fridge_capacity' => 50, 'food_items' => []]]),
+        'test.supabase.co/rest/v1/fridges*' => Http::response([]),
+        'test.supabase.co/rest/v1/food_items*' => Http::response([[
+            'id' => 3, 'name' => 'beras ', 'category' => 'lainnya', 'quantity' => 1, 'initial_quantity' => 1, 'unit' => 'kg',
+            'weight_grams' => null, 'price' => null, 'purchased_at' => '2026-11-10', 'expires_at' => '2027-01-10',
+            'input_source' => 'manual', 'status' => 'tersedia', 'added_by' => null, 'fridge_id' => null,
+        ]]),
+    ]);
+
+    $this->withSession(supabaseSession())
+        ->get(route('fridge-scan.review', completedFridgeScan()))
+        ->assertOk()
+        ->assertSee('Sudah ada di kulkas')
+        ->assertSee('Simpan <span data-receipt-count>0</span> bahan', false);
 });
 
 it('saves the entered unit price and purchase date for fridge scans', function () {

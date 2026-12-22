@@ -160,6 +160,11 @@ class FridgeScanController extends Controller
             'units' => FoodItemService::UNITS,
             'categories' => DemoData::CATEGORIES,
             'shelfDays' => FoodItemService::SHELF_DAYS,
+            // Foto kulkas memotret bahan yang mungkin sudah tercatat; yang namanya sudah ada tidak dicentang dulu.
+            'existingNames' => rescue(fn () => array_map(
+                fn (array $item): string => mb_strtolower(trim($item['nama'])),
+                app(FoodItemService::class)->list((string) SupabaseSession::accessToken(), $this->householdId(), 'tersedia', null, null, []),
+            ), [], false),
             // Gagal memuat kulkas tidak boleh menggagalkan review; bahan tetap bisa disimpan tanpa kulkas.
             'fridges' => rescue(fn () => app(HouseholdService::class)->fridges(
                 (string) SupabaseSession::accessToken(),

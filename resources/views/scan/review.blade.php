@@ -7,8 +7,10 @@
     $today = now('Asia/Jakarta')->toDateString();
     $rupiah = fn ($value) => 'Rp '.number_format((int) $value, 0, ',', '.');
 
-    $cards = collect($rows)->map(function ($row, $i) use ($hasOld, $today, $units, $categories, $shelfDays, $result, $isFridge) {
+    $existingNames ??= [];
+    $cards = collect($rows)->map(function ($row, $i) use ($hasOld, $today, $units, $categories, $shelfDays, $result, $isFridge, $existingNames) {
         $isFood = (bool) ($row['is_food'] ?? false);
+        $alreadyInFridge = in_array(mb_strtolower(trim((string) ($row['name'] ?? ''))), $existingNames, true);
         $category = old("items.$i.category", $row['category'] ?? 'lainnya');
         $category = array_key_exists($category, $categories) ? $category : 'lainnya';
         $unit = old("items.$i.unit", $row['unit'] ?? 'buah');
@@ -23,7 +25,8 @@
             'name' => old("items.$i.name", $row['name'] ?? ''),
             'isFood' => $isFood,
             // Baris yang Gemini anggap bukan makanan tetap tampil tapi tidak dicentang; user bisa mencentangnya.
-            'selected' => $hasOld ? (bool) old("items.$i.selected") : $isFood,
+            'selected' => $hasOld ? (bool) old("items.$i.selected") : $isFood && ! $alreadyInFridge,
+            'alreadyInFridge' => $alreadyInFridge,
             'quantity' => $quantity,
             'unit' => in_array($unit, $units, true) ? $unit : 'buah',
             'unitPrice' => $unitPrice,
@@ -166,6 +169,9 @@
                         @unless ($card['isFood'])
                             <p class="mt-1 pl-7 text-[11px] text-muted">Ditandai bukan bahan makanan. Centang bila ini bahan makanan.</p>
                         @endunless
+                        @if ($card['alreadyInFridge'])
+                            <p class="mt-1 pl-7 text-[11px] text-muted">Sudah ada di kulkas. Centang bila ini tambahan baru.</p>
+                        @endif
 
                         <div class="mt-2.5 grid grid-cols-3 gap-2">
                             <label class="{{ $field }}">
