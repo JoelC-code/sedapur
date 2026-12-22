@@ -61,8 +61,9 @@ class ProcessReceiptScan implements ShouldQueue
             $unitPrice = ReceiptPriceNormalizer::unitPrice($item['unit_price'] ?? 0);
             $lineTotal = ReceiptPriceNormalizer::unitPrice($item['total_price'] ?? 0);
 
-            // Foto buram: Gemini sering hanya terbaca total baris, jadi harga satuan dihitung dari situ.
-            if ($unitPrice === 0 && $lineTotal > 0) {
+            // Total baris adalah angka yang tercetak di struk, jadi itu yang dipercaya. Harga satuan dihitung
+            // ulang bila kosong atau tidak cocok ("TELUR 10BTR 28.000" kadang terbaca harga satuan 28.000).
+            if ($lineTotal > 0 && abs($quantity * $unitPrice - $lineTotal) > $lineTotal * 0.01) {
                 $unitPrice = (int) round($lineTotal / $quantity);
             }
 

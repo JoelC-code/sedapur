@@ -190,6 +190,24 @@ it('fills a missing unit price, fixes a package size read as quantity and keeps 
         ->and($items[2])->toMatchArray(['unit_price' => 14, 'total_price' => 7000]);
 });
 
+it('trusts the printed line total when the unit price does not add up', function () {
+    Http::fake(['storage.test/*' => Http::response('image-bytes')]);
+    $scan = ReceiptScan::create(['user_id' => '00000000-0000-4000-8000-00000000000a', 'household_id' => 1, 'status' => 'processing', 'image_path' => '1/struk.jpg']);
+    $gemini = Mockery::mock(GeminiReceiptService::class);
+    $gemini->shouldReceive('extract')->andReturn(['total' => 0, 'items' => [
+        ['name' => 'Telur Ayam', 'quantity' => 10, 'unit' => 'butir', 'unit_price' => 28000, 'total_price' => 28000, 'category' => 'susu_telur', 'is_food' => false],
+        ['name' => 'Tomat', 'quantity' => 0.25, 'unit' => 'kg', 'unit_price' => 5000, 'total_price' => 5000, 'category' => 'sayur', 'is_food' => false],
+        ['name' => 'Daging Sapi', 'quantity' => 0.512, 'unit' => 'kg', 'unit_price' => 140000, 'total_price' => 71680, 'category' => 'daging', 'is_food' => false],
+    ]]);
+
+    (new ProcessReceiptScan($scan->id, 'https://storage.test/struk.jpg'))->handle($gemini, Mockery::mock(NutritionLookupService::class));
+
+    $items = $scan->fresh()->result['items'];
+    expect($items[0])->toMatchArray(['unit_price' => 2800, 'total_price' => 28000])
+        ->and($items[1])->toMatchArray(['unit_price' => 20000, 'total_price' => 5000])
+        ->and($items[2])->toMatchArray(['unit_price' => 140000, 'total_price' => 71680]);
+});
+
 it('never sends non-food or unchecked items', function () {
     $scan = completedScan();
 
