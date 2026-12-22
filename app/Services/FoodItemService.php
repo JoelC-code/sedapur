@@ -181,16 +181,29 @@ class FoodItemService
      * Tambah bahan. added_by diisi database dari auth.uid(), initial_quantity oleh trigger.
      *
      * @param  array{name: string, category: string, quantity: float|int|string, unit: string, weight_grams?: mixed, price?: mixed, purchased_at?: mixed, expires_at: string}  $values
+     * @return int id baris baru, atau baris batch identik yang jumlahnya ditambah
      */
     public function create(string $accessToken, int $householdId, array $values): int
     {
-        $row = $this->supabase->insert($accessToken, 'food_items', [
-            ...$values,
-            'household_id' => $householdId,
-            'input_source' => 'manual',
-        ], 'id');
+        return $this->addMany($accessToken, $householdId, [[...$values, 'input_source' => 'manual']])[0] ?? 0;
+    }
 
-        return (int) ($row['id'] ?? 0);
+    /**
+     * Simpan beberapa bahan lewat RPC add_food_items dalam satu transaksi (semua atau tidak sama sekali).
+     * Bahan yang nama, satuan, kulkas dan tanggal kedaluwarsanya sama dengan baris "tersedia" ditambahkan
+     * ke baris itu, bukan menjadi baris baru.
+     *
+     * @param  list<array<string, mixed>>  $items  kolom food_items; household_id diambil dari parameter
+     * @return list<int> id per bahan, urut sesuai $items
+     */
+    public function addMany(string $accessToken, int $householdId, array $items): array
+    {
+        $ids = $this->supabase->rpc($accessToken, 'add_food_items', [
+            'p_household_id' => $householdId,
+            'p_items' => $items,
+        ]);
+
+        return array_map('intval', is_array($ids) ? $ids : []);
     }
 
     /**

@@ -87,7 +87,7 @@ it('blocks manual item input when the fridge capacity is already full', function
         ->assertSessionHasInput('name', 'Telur ayam')
         ->assertSessionHas('status', 'Kapasitas kulkas sudah penuh (2/2 bahan). Masak, habiskan, atau keluarkan bahan lama terlebih dahulu.');
 
-    Http::assertNotSent(fn (Request $request) => $request->method() === 'POST' && str_contains($request->url(), '/rest/v1/food_items'));
+    Http::assertNotSent(fn (Request $request) => str_contains($request->url(), '/rest/v1/rpc/add_food_items'));
 });
 
 it('blocks receipt and fridge scan saves when selected items exceed remaining capacity', function () {
@@ -147,7 +147,7 @@ it('blocks receipt and fridge scan saves when selected items exceed remaining ca
         ->assertRedirect(route('fridge-scan.review', $fridgeScan))
         ->assertSessionHasErrors(['items' => $expectedError]);
 
-    Http::assertNotSent(fn (Request $request) => $request->method() === 'POST' && str_contains($request->url(), '/rest/v1/food_items'));
+    Http::assertNotSent(fn (Request $request) => str_contains($request->url(), '/rest/v1/rpc/add_food_items'));
 });
 
 it('shows the capacity of the opened fridge and the total of all fridges', function () {
@@ -209,7 +209,7 @@ it('blocks manual input into a full fridge even when the household has room', fu
         ->assertRedirect('/items/manual')
         ->assertSessionHas('status', 'Kapasitas kulkas sudah penuh (1/1 bahan). Masak, habiskan, atau keluarkan bahan lama terlebih dahulu.');
 
-    Http::assertNotSent(fn (Request $request) => $request->method() === 'POST' && str_contains($request->url(), '/rest/v1/food_items'));
+    Http::assertNotSent(fn (Request $request) => str_contains($request->url(), '/rest/v1/rpc/add_food_items'));
 });
 
 it('shows the capacity of the fridge chosen in "Simpan di" on the scan review', function () {

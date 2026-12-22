@@ -180,7 +180,7 @@ class FridgeScanController extends Controller
         return view('scan.failed', compact('scan'));
     }
 
-    public function save(Request $request, FridgeScan $scan, SupabaseService $supabase)
+    public function save(Request $request, FridgeScan $scan)
     {
         $this->authorizeScan($scan);
 
@@ -289,9 +289,9 @@ class FridgeScanController extends Controller
             return back()->withErrors(['items' => $message])->withInput();
         }
 
-        // Satu request = satu transaksi di Postgres: semua bahan tersimpan, atau tidak ada sama sekali.
+        // Satu RPC = satu transaksi di Postgres: semua bahan tersimpan, atau tidak ada sama sekali.
         try {
-            $saved = count($supabase->insertMany($accessToken, 'food_items', $payloads, 'id'));
+            $saved = count(app(FoodItemService::class)->addMany($accessToken, $householdId, $payloads));
         } catch (SupabaseException $e) {
             Log::warning('Fridge items insert failed.', [
                 'scan_id' => $scan->id,

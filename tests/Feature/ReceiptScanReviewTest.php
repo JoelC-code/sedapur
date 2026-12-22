@@ -31,6 +31,7 @@ beforeEach(function () {
             ['fridge_capacity' => 50, 'food_items' => []],
         ]),
         'test.supabase.co/rest/v1/food_items*' => Http::response([['id' => 21]], 201),
+        'test.supabase.co/rest/v1/rpc/add_food_items' => fn (Request $request) => Http::response(range(21, 20 + count($request['p_items']))),
         'test.supabase.co/rest/v1/fridges*' => Http::response([['id' => 7, 'name' => 'Kulkas lt1'], ['id' => 8, 'name' => 'Kulkas lt2']]),
     ]);
 });
@@ -145,11 +146,11 @@ it('saves the entered unit price and purchase date for fridge scans', function (
         ->assertSessionHas('status', '1 bahan berhasil disimpan ke kulkas.');
 
     Http::assertSent(fn (Request $request) => $request->method() === 'POST'
-        && str_contains($request->url(), '/rest/v1/food_items')
-        && $request[0]['name'] === 'Beras'
-        && $request[0]['price'] === 5000
-        && $request[0]['purchased_at'] === '2026-11-19'
-        && $request[0]['input_source'] === 'scan_kulkas');
+        && str_contains($request->url(), '/rest/v1/rpc/add_food_items')
+        && $request['p_items'][0]['name'] === 'Beras'
+        && $request['p_items'][0]['price'] === 5000
+        && $request['p_items'][0]['purchased_at'] === '2026-11-19'
+        && $request['p_items'][0]['input_source'] === 'scan_kulkas');
 });
 
 it('saves a checked food item to the household fridge as a scanned item', function () {
@@ -161,12 +162,12 @@ it('saves a checked food item to the household fridge as a scanned item', functi
         ->assertSessionHas('status', '1 bahan berhasil disimpan ke kulkas.');
 
     Http::assertSent(fn (Request $request) => $request->method() === 'POST'
-        && str_contains($request->url(), '/rest/v1/food_items')
+        && str_contains($request->url(), '/rest/v1/rpc/add_food_items')
         && $request->hasHeader('Authorization', 'Bearer user-access-token')
-        && $request[0]['household_id'] === 1
-        && $request[0]['name'] === 'Bayam hijau'
-        && $request[0]['price'] === 6000
-        && $request[0]['input_source'] === 'scan_struk');
+        && $request['p_items'][0]['household_id'] === 1
+        && $request['p_items'][0]['name'] === 'Bayam hijau'
+        && $request['p_items'][0]['price'] === 6000
+        && $request['p_items'][0]['input_source'] === 'scan_struk');
     Http::assertSentCount(2);
 });
 
@@ -197,8 +198,8 @@ it('defaults the fridge picker to the last opened fridge and saves into it', fun
         ->assertRedirect(route('fridge.index', ['kulkas' => 8]));
 
     Http::assertSent(fn (Request $request) => $request->method() === 'POST'
-        && str_contains($request->url(), '/rest/v1/food_items')
-        && $request[0]['fridge_id'] === 8);
+        && str_contains($request->url(), '/rest/v1/rpc/add_food_items')
+        && $request['p_items'][0]['fridge_id'] === 8);
 });
 
 it('fills a missing unit price, fixes a package size read as quantity and keeps only known categories', function () {
@@ -306,7 +307,7 @@ it('never sends unchecked items', function () {
         ->assertSessionHasErrors('items')
         ->assertSessionHasInput('items.0.name', 'Bayam hijau');
 
-    Http::assertNotSent(fn (Request $request) => str_contains($request->url(), '/rest/v1/food_items'));
+    Http::assertNotSent(fn (Request $request) => str_contains($request->url(), '/rest/v1/rpc/add_food_items'));
 });
 
 it('saves an item Gemini marked as non-food once the user ticks it', function () {
@@ -320,10 +321,10 @@ it('saves an item Gemini marked as non-food once the user ticks it', function ()
         ->assertRedirect(route('fridge.index'))
         ->assertSessionHas('status', '1 bahan berhasil disimpan ke kulkas.');
 
-    Http::assertSent(fn (Request $request) => str_contains($request->url(), '/rest/v1/food_items')
-        && count($request->data()) === 1
-        && $request[0]['name'] === 'Es Krim Coklat'
-        && $request[0]['price'] === 12000);
+    Http::assertSent(fn (Request $request) => str_contains($request->url(), '/rest/v1/rpc/add_food_items')
+        && count($request['p_items']) === 1
+        && $request['p_items'][0]['name'] === 'Es Krim Coklat'
+        && $request['p_items'][0]['price'] === 12000);
 });
 
 it('keeps the edits of the user after a validation error', function () {
@@ -342,7 +343,7 @@ it('forbids saving a receipt scan after switching to another household', functio
         ->post(route('scan.save', $scan), ['items' => [scannedFoodInput()]])
         ->assertForbidden();
 
-    Http::assertNotSent(fn (Request $request) => str_contains($request->url(), '/rest/v1/food_items'));
+    Http::assertNotSent(fn (Request $request) => str_contains($request->url(), '/rest/v1/rpc/add_food_items'));
 });
 
 it('saves all selected items in one all-or-nothing request', function () {
@@ -361,7 +362,7 @@ it('saves all selected items in one all-or-nothing request', function () {
 
     // Satu request berisi dua baris: tidak ada lagi bahan yang tersimpan sebagian.
     $inserts = Http::recorded(fn (Request $request) => $request->method() === 'POST'
-        && str_contains($request->url(), '/rest/v1/food_items'));
+        && str_contains($request->url(), '/rest/v1/rpc/add_food_items'));
     expect($inserts)->toHaveCount(1)
         ->and($inserts->first()[0]->data())->toHaveCount(2);
 });
@@ -372,5 +373,5 @@ it('forbids viewing or saving a scan that belongs to another user', function () 
     $this->withSession(supabaseSession())->get(route('scan.review', $scan))->assertForbidden();
     $this->withSession(supabaseSession())->post(route('scan.save', $scan), ['items' => [scannedFoodInput()]])->assertForbidden();
 
-    Http::assertNotSent(fn (Request $request) => str_contains($request->url(), '/rest/v1/food_items'));
+    Http::assertNotSent(fn (Request $request) => str_contains($request->url(), '/rest/v1/rpc/add_food_items'));
 });

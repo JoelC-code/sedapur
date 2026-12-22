@@ -164,20 +164,21 @@ it('tells the user when the fridge cannot be loaded', function () {
 });
 
 it('adds a manual item to the household fridge', function () {
-    fakeMembersAnd([Http::response([['id' => 12]], 201)]);
+    fakeMembersAnd([]);
+    Http::fake(['test.supabase.co/rest/v1/rpc/add_food_items' => Http::response([12])]);
 
     $this->withSession(supabaseSession())->post('/kulkas', [
         'name' => 'Bawang merah', 'category' => 'bumbu', 'quantity' => '1', 'unit' => 'kg',
         'price' => '42000', 'purchased_at' => '2026-11-19', 'expires_at' => '2026-12-03',
     ])->assertRedirect(route('fridge.show', 12));
 
-    Http::assertSent(fn (Request $request) => $request->method() === 'POST'
+    Http::assertSent(fn (Request $request) => str_ends_with($request->url(), '/rest/v1/rpc/add_food_items')
         && $request->hasHeader('Authorization', 'Bearer user-access-token')
-        && $request['household_id'] === 1
-        && $request['name'] === 'Bawang merah'
-        && $request['unit'] === 'kg'
-        && $request['input_source'] === 'manual'
-        && ! isset($request['added_by']));
+        && $request['p_household_id'] === 1
+        && $request['p_items'][0]['name'] === 'Bawang merah'
+        && $request['p_items'][0]['unit'] === 'kg'
+        && $request['p_items'][0]['input_source'] === 'manual'
+        && ! isset($request['p_items'][0]['added_by']));
 });
 
 it('rejects a unit outside the list and an expiry before the purchase date', function () {
