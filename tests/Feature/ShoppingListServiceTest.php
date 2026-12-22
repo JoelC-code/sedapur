@@ -30,17 +30,17 @@ it('lists the household shopping list as the user, unchecked first', function ()
         && $request['order'] === 'is_checked.asc,created_at.desc');
 });
 
-it('adds an item without sending added_by', function () {
-    Http::fake(['test.supabase.co/rest/v1/shopping_list_items*' => Http::response([['id' => 7]], 201)]);
+it('adds an item through the merging RPC without sending added_by', function () {
+    Http::fake(['test.supabase.co/rest/v1/rpc/add_shopping_item' => Http::response(7)]);
 
     $id = app(ShoppingListService::class)->add('user-access-token', 1, 'Telur', 10, 'butir');
 
     expect($id)->toBe(7);
 
     Http::assertSent(fn (Request $request) => $request->method() === 'POST'
-        && str_contains($request->url(), '/rest/v1/shopping_list_items?select=id')
+        && str_ends_with($request->url(), '/rest/v1/rpc/add_shopping_item')
         && $request->hasHeader('Authorization', 'Bearer user-access-token')
-        && $request->data() === ['household_id' => 1, 'name' => 'Telur', 'quantity' => 10.0, 'unit' => 'butir']);
+        && $request->data() === ['p_household_id' => 1, 'p_name' => 'Telur', 'p_quantity' => 10.0, 'p_unit' => 'butir']);
 });
 
 it('checks an item for one household and records who checked it', function () {

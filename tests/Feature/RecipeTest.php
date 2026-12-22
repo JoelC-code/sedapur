@@ -224,9 +224,10 @@ it('adds missing recipe ingredients to the shopping list without duplicating unc
     Http::fake([
         'test.supabase.co/rest/v1/food_items*' => Http::response([sampleFridgeRow()]),
         'test.supabase.co/rest/v1/recipes*' => Http::response([$recipe]),
-        'test.supabase.co/rest/v1/shopping_list_items*' => Http::sequence()
-            ->push([['id' => 7, 'name' => 'Daun bawang', 'quantity' => 1, 'unit' => 'ikat', 'is_checked' => false, 'created_at' => '2026-11-27T08:00:00Z']])
-            ->push([['id' => 8]]),
+        'test.supabase.co/rest/v1/shopping_list_items*' => Http::response([
+            ['id' => 7, 'name' => 'Daun bawang', 'quantity' => 1, 'unit' => 'ikat', 'is_checked' => false, 'created_at' => '2026-11-27T08:00:00Z'],
+        ]),
+        'test.supabase.co/rest/v1/rpc/add_shopping_item' => Http::response(8),
     ]);
 
     $this->withSession(supabaseSession())
@@ -235,9 +236,10 @@ it('adds missing recipe ingredients to the shopping list without duplicating unc
         ->assertSessionHas('status', '1 bahan ditambahkan ke daftar belanja.');
 
     Http::assertSent(fn (Request $request): bool => $request->method() === 'POST'
-        && str_contains($request->url(), '/rest/v1/shopping_list_items')
-        && $request['name'] === 'Kecap manis'
-        && $request['unit'] === 'botol');
+        && str_ends_with($request->url(), '/rest/v1/rpc/add_shopping_item')
+        && $request['p_name'] === 'Kecap manis'
+        && $request['p_unit'] === 'botol');
+    Http::assertNotSent(fn (Request $request): bool => ($request['p_name'] ?? null) === 'Daun bawang');
 });
 
 it('logs eaten recipe portions into consumption_logs', function () {

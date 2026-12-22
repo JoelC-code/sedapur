@@ -37,18 +37,19 @@ class ShoppingListService
     }
 
     /**
-     * Tambah item. added_by diisi database dari auth.uid().
+     * Tambah item lewat RPC add_shopping_item: bahan yang sama (nama dan satuan) yang belum dicentang
+     * ditambah jumlahnya, selain itu baris baru. added_by diisi database dari auth.uid().
+     *
+     * @return int id baris yang ditambah atau digabung
      */
     public function add(string $accessToken, int $householdId, string $name, float $quantity, string $unit): int
     {
-        $row = $this->supabase->insert($accessToken, 'shopping_list_items', [
-            'household_id' => $householdId,
-            'name' => $name,
-            'quantity' => $quantity,
-            'unit' => $unit,
-        ], 'id');
-
-        return (int) ($row['id'] ?? 0);
+        return (int) $this->supabase->rpc($accessToken, 'add_shopping_item', [
+            'p_household_id' => $householdId,
+            'p_name' => $name,
+            'p_quantity' => $quantity,
+            'p_unit' => $unit,
+        ]);
     }
 
     /**

@@ -54,15 +54,17 @@ it('shows an empty state and a load error', function () {
 });
 
 it('adds an item to the household shopping list', function () {
-    fakeShoppingList([Http::response([['id' => 7]], 201)]);
+    fakeShoppingList([]);
+    Http::fake(['test.supabase.co/rest/v1/rpc/add_shopping_item' => Http::response(7)]);
 
     $this->withSession(supabaseSession())->post('/belanja', ['name' => 'Telur', 'quantity' => '10', 'unit' => 'butir'])
         ->assertRedirect(route('shopping.index'))
         ->assertSessionHas('status', 'Telur masuk ke daftar belanja.');
 
     Http::assertSent(fn (Request $request) => $request->method() === 'POST'
+        && str_ends_with($request->url(), '/rest/v1/rpc/add_shopping_item')
         && $request->hasHeader('Authorization', 'Bearer user-access-token')
-        && $request->data() === ['household_id' => 1, 'name' => 'Telur', 'quantity' => 10.0, 'unit' => 'butir']);
+        && $request->data() === ['p_household_id' => 1, 'p_name' => 'Telur', 'p_quantity' => 10.0, 'p_unit' => 'butir']);
 });
 
 it('rejects an empty name, a zero quantity and a unit outside the list', function () {
