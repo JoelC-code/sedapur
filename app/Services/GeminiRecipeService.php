@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Support\ReceiptPriceNormalizer;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\RequestException;
 use Illuminate\Support\Facades\Http;
@@ -14,26 +15,6 @@ use RuntimeException;
  */
 class GeminiRecipeService
 {
-    private const UNIT_ALIASES = [
-        'gram' => 'g',
-        'gr' => 'g',
-        'kilogram' => 'kg',
-        'liter' => 'l',
-        'milliliter' => 'ml',
-        'mililiter' => 'ml',
-        'pcs' => 'buah',
-        'pc' => 'buah',
-        'potong' => 'buah',
-        'siung' => 'buah',
-        'batang' => 'ikat',
-        'lembar' => 'bungkus',
-        'pack' => 'bungkus',
-        'pak' => 'bungkus',
-        'sachet' => 'bungkus',
-        'sdm' => 'g',
-        'sdt' => 'g',
-    ];
-
     /**
      * @param  list<array<string, mixed>>  $fridgeItems
      * @return list<array<string, mixed>>
@@ -89,10 +70,10 @@ Kembalikan JSON valid dengan struktur persis:
                 },
                 {
                     "name": "Bawang putih",
-                    "amount_text": "2 buah",
-                    "quantity": 2,
-                    "unit": "buah",
-                    "grams": 15
+                    "amount_text": "2 siung",
+                    "quantity": 10,
+                    "unit": "g",
+                    "grams": 10
                 }
             ],
             "steps": [
@@ -108,7 +89,7 @@ Aturan:
 2. Prioritaskan bahan dengan "sisa_hari" paling kecil (<= 3 hari atau negatif).
 3. Gunakan nama bahan di "ingredients" yang konsisten dengan nama di daftar kulkas bila memakai bahan tersebut.
 4. Setiap resep WAJIB mencantumkan seluruh bahan utama yang dibutuhkan (minimal 3 sampai 6 bahan per resep), termasuk bahan tambahan yang belum ada di kulkas bila diperlukan oleh masakan tersebut.
-5. Kolom "unit" WAJIB salah satu dari: g, kg, ml, l, butir, buah, ikat, bungkus, botol, kaleng, kotak.
+5. Kolom "unit" WAJIB salah satu dari: g, kg, ml, l, butir, buah, ikat, bungkus, botol, kaleng, kotak. Untuk takaran dapur (siung, sdm, sdt, lembar, batang, potong, secukupnya) tulis takarannya di "amount_text", lalu isi "unit" dengan "g" (atau "ml" untuk cairan) dan "quantity" dengan perkiraan beratnya.
 6. Kolom "quantity" harus angka > 0, "grams" perkiraan berat dalam gram (> 0), "servings" dan "cook_minutes" bilangan bulat > 0.
 7. Perkiraan gizi (calories_per_serving, protein_per_serving, carbs_per_serving, fat_per_serving) per 1 porsi berupa angka >= 0.
 8. Minimal 3 langkah memasak di "steps".
@@ -177,10 +158,12 @@ PROMPT;
     }
 
     /**
+     * Bersihkan satu resep dari Gemini. Dipakai juga oleh GeminiMealPlanService.
+     *
      * @param  array<string, mixed>  $raw
      * @return array<string, mixed>|null
      */
-    private function normalizeRecipe(array $raw): ?array
+    public function normalizeRecipe(array $raw): ?array
     {
         $name = Str::limit(trim((string) ($raw['name'] ?? '')), 120, '');
         $steps = array_values(array_filter(
@@ -201,13 +184,20 @@ PROMPT;
                 continue;
             }
 
-            $unit = $this->normalizeUnit((string) ($item['unit'] ?? 'buah'));
+            $unit = ReceiptPriceNormalizer::knownUnit($item['unit'] ?? null);
             $quantity = is_numeric($item['quantity'] ?? null) && (float) $item['quantity'] > 0
                 ? round((float) $item['quantity'], 2)
                 : 1.0;
             $grams = is_numeric($item['grams'] ?? null) && (float) $item['grams'] > 0
                 ? round((float) $item['grams'], 1)
-                : ($unit === 'g' ? round($quantity, 1) : null);
+                : null;
+
+            if ($unit === null) {
+                // Takaran dapur (sdm, siung, lembar): angkanya bukan jumlah yang dibeli, jadi pakai perkiraan gram.
+                [$unit, $quantity] = $grams !== null ? ['g', $grams] : ['buah', $quantity];
+            }
+
+            $grams ??= $unit === 'g' ? round($quantity, 1) : null;
             $amountText = Str::limit(
                 trim((string) ($item['amount_text'] ?? '')),
                 50,
@@ -243,13 +233,5 @@ PROMPT;
             'steps' => array_slice($steps, 0, 15),
             'ingredients' => array_slice($ingredients, 0, 20),
         ];
-    }
-
-    private function normalizeUnit(string $unit): string
-    {
-        $clean = mb_strtolower(trim($unit));
-        $mapped = self::UNIT_ALIASES[$clean] ?? $clean;
-
-        return in_array($mapped, FoodItemService::UNITS, true) ? $mapped : 'buah';
     }
 }

@@ -163,7 +163,9 @@ it('generates recipes from fridge items via Gemini and saves them to Supabase', 
     Http::assertSent(fn (Request $request): bool => $request->method() === 'POST'
         && str_contains($request->url(), '/rest/v1/recipe_ingredients')
         && $request['name'] === 'Bawang putih'
-        && $request['unit'] === 'buah');
+        && $request['amount_text'] === '3 siung'
+        && $request['unit'] === 'g'
+        && $request['quantity'] === 15.0);
 });
 
 it('refuses to generate recipes when the fridge is empty', function () {

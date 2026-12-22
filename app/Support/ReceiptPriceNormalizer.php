@@ -2,32 +2,41 @@
 
 namespace App\Support;
 
+use App\Services\FoodItemService;
+
 class ReceiptPriceNormalizer
 {
-    public static function unit(mixed $value): string
+    /**
+     * Ejaan lain dari satuan yang sama, dipakai scan struk, scan kulkas, resep dan menu.
+     * Hanya ejaan yang artinya sama persis: takaran dapur (sdm, siung, lembar) sengaja tidak ada di sini.
+     */
+    private const UNIT_ALIASES = [
+        'gr' => 'g', 'grm' => 'g', 'gram' => 'g', 'grams' => 'g',
+        'kgm' => 'kg', 'kilo' => 'kg', 'kilogram' => 'kg', 'kilogramm' => 'kg',
+        'ltr' => 'l', 'liter' => 'l', 'litre' => 'l', 'lt' => 'l',
+        'mililiter' => 'ml', 'milliliter' => 'ml', 'millilitre' => 'ml',
+        'btr' => 'butir',
+        'pcs' => 'buah', 'pc' => 'buah', 'piece' => 'buah', 'biji' => 'buah', 'bh' => 'buah',
+        'pack' => 'bungkus', 'packs' => 'bungkus', 'packaging' => 'bungkus', 'pak' => 'bungkus',
+        'bks' => 'bungkus', 'sachet' => 'bungkus', 'pouch' => 'bungkus',
+        'btl' => 'botol', 'bottle' => 'botol',
+        'klg' => 'kaleng', 'can' => 'kaleng',
+        'box' => 'kotak', 'dus' => 'kotak', 'carton' => 'kotak', 'karton' => 'kotak',
+        'bunch' => 'ikat',
+    ];
+
+    /** Satuan baku (FoodItemService::UNITS) untuk ejaan apa pun, atau null bila bukan satuan yang dikenal. */
+    public static function knownUnit(mixed $value): ?string
     {
         $unit = mb_strtolower(trim((string) $value));
+        $unit = self::UNIT_ALIASES[$unit] ?? $unit;
 
-        $aliases = [
-            'pcs' => 'buah',
-            'pc' => 'buah',
-            'piece' => 'buah',
-            'pack' => 'bungkus',
-            'packs' => 'bungkus',
-            'packaging' => 'bungkus',
-            'kgm' => 'kg',
-            'kilogram' => 'kg',
-            'kilogramm' => 'kg',
-            'liter' => 'l',
-            'milliliter' => 'ml',
-        ];
+        return in_array($unit, FoodItemService::UNITS, true) ? $unit : null;
+    }
 
-        $unit = $aliases[$unit] ?? $unit;
-
-        return in_array($unit, [
-            'g', 'kg', 'ml', 'l', 'butir', 'buah', 'ikat',
-            'bungkus', 'botol', 'kaleng', 'kotak',
-        ], true) ? $unit : 'buah';
+    public static function unit(mixed $value): string
+    {
+        return self::knownUnit($value) ?? 'buah';
     }
 
     public static function unitPrice(mixed $value): int

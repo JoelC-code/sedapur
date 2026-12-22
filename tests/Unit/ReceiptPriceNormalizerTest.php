@@ -16,6 +16,23 @@ it('normalizes receipt totals without multiplying valid rupiah values into milli
     'null' => [null, 0],
 ]);
 
+it('maps unit spellings to the standard unit and rejects kitchen measures', function (mixed $input, ?string $expected) {
+    expect(ReceiptPriceNormalizer::knownUnit($input))->toBe($expected);
+})->with([
+    'gram' => ['gram', 'g'],
+    'gr with spaces and caps' => [' GR ', 'g'],
+    'ltr' => ['ltr', 'l'],
+    'btl' => ['btl', 'botol'],
+    'bks' => ['bks', 'bungkus'],
+    'sachet' => ['sachet', 'bungkus'],
+    'dus' => ['dus', 'kotak'],
+    'klg' => ['klg', 'kaleng'],
+    'already standard' => ['butir', 'butir'],
+    'siung is not a purchase unit' => ['siung', null],
+    'sdm is not a purchase unit' => ['sdm', null],
+    'empty' => [null, null],
+]);
+
 it('normalizes unit prices including small rupiah amounts and formatted strings', function (mixed $input, int $expected) {
     expect(ReceiptPriceNormalizer::unitPrice($input))->toBe($expected);
 })->with([
