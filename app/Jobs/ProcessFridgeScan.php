@@ -47,7 +47,10 @@ class ProcessFridgeScan implements ShouldQueue
         $result = $gemini->extract($image, $mimeType);
 
         if (empty($result['items'])) {
-            throw new \RuntimeException('No fridge items detected.');
+            // Foto tanpa bahan tetap kosong bila dicoba ulang: langsung gagal, jangan panggil Gemini 3 kali.
+            $this->fail(new \RuntimeException('No fridge items detected.'));
+
+            return;
         }
 
         foreach ($result['items'] as &$item) {

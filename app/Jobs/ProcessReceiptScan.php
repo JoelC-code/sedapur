@@ -48,7 +48,10 @@ class ProcessReceiptScan implements ShouldQueue
         $result = $gemini->extract($image, $mimeType);
 
         if (empty($result['items'])) {
-            throw new \RuntimeException('No receipt items detected.');
+            // Foto tanpa bahan tetap kosong bila dicoba ulang: langsung gagal, jangan panggil Gemini 3 kali.
+            $this->fail(new \RuntimeException('No receipt items detected.'));
+
+            return;
         }
 
         $result['total'] = ReceiptPriceNormalizer::receiptTotal($result['total'] ?? 0);

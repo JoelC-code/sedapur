@@ -1,5 +1,6 @@
 <?php
 
+use App\Jobs\ProcessFridgeScan;
 use App\Jobs\ProcessReceiptScan;
 use App\Models\FridgeScan;
 use App\Models\ReceiptScan;
@@ -213,6 +214,22 @@ it('trusts the printed line total when the unit price does not add up', function
         ->and($items[1])->toMatchArray(['unit_price' => 20000, 'total_price' => 5000])
         ->and($items[2])->toMatchArray(['unit_price' => 140000, 'total_price' => 71680]);
 });
+
+it('fails a scan with no items at once instead of asking Gemini again', function (string $job, string $model, string $service) {
+    Http::fake(['storage.test/*' => Http::response('image-bytes')]);
+    $scan = $model::create(['user_id' => '00000000-0000-4000-8000-00000000000a', 'household_id' => 1, 'status' => 'processing', 'image_path' => '1/foto.jpg']);
+    $gemini = Mockery::mock($service);
+    $gemini->shouldReceive('extract')->once()->andReturn(['items' => []]);
+    app()->instance($service, $gemini);
+    config(['queue.default' => 'sync']);
+
+    $job::dispatch($scan->id, 'https://storage.test/foto.jpg');
+
+    expect($scan->fresh()->status)->toBe('failed');
+})->with([
+    'receipt' => [ProcessReceiptScan::class, ReceiptScan::class, GeminiReceiptService::class],
+    'fridge' => [ProcessFridgeScan::class, FridgeScan::class, GeminiFridgeService::class],
+]);
 
 it('keeps only a plausible purchase date from the receipt', function (string $date, bool $kept) {
     $this->travelTo(Carbon::parse('2026-12-22 10:00', 'Asia/Jakarta'));
