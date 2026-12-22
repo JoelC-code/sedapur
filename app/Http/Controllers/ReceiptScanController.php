@@ -28,6 +28,16 @@ class ReceiptScanController extends Controller
         return (string) $id;
     }
 
+    /** Scan hanya milik pembuatnya, dan hanya di rumah tempat scan itu dibuat (bukan rumah lain setelah pindah). */
+    private function authorizeScan(ReceiptScan $scan): void
+    {
+        abort_unless(
+            $scan->user_id === $this->userId()
+                && (int) $scan->household_id === (int) (SupabaseSession::household()['id'] ?? 0),
+            403
+        );
+    }
+
     public function upload(
         Request $request,
         SupabaseService $supabase
@@ -99,10 +109,7 @@ class ReceiptScanController extends Controller
         Request $request,
         ReceiptScan $scan
     ) {
-        abort_unless(
-            $scan->user_id === $this->userId(),
-            403
-        );
+        $this->authorizeScan($scan);
 
         return view('scan.processing', compact('scan'));
     }
@@ -111,10 +118,7 @@ class ReceiptScanController extends Controller
         Request $request,
         ReceiptScan $scan
     ) {
-        abort_unless(
-            $scan->user_id === $this->userId(),
-            403
-        );
+        $this->authorizeScan($scan);
 
         return response()->json([
             'status' => $scan->status,
@@ -127,10 +131,7 @@ class ReceiptScanController extends Controller
         Request $request,
         ReceiptScan $scan
     ) {
-        abort_unless(
-            $scan->user_id === $this->userId(),
-            403
-        );
+        $this->authorizeScan($scan);
 
         abort_unless($scan->status === 'completed', 404);
 
@@ -182,10 +183,7 @@ class ReceiptScanController extends Controller
         Request $request,
         ReceiptScan $scan
     ) {
-        abort_unless(
-            $scan->user_id === $this->userId(),
-            403
-        );
+        $this->authorizeScan($scan);
 
         return view('scan.failed', compact('scan'));
     }
@@ -195,10 +193,7 @@ class ReceiptScanController extends Controller
         ReceiptScan $scan,
         SupabaseService $supabase
     ) {
-        abort_unless(
-            $scan->user_id === $this->userId(),
-            403
-        );
+        $this->authorizeScan($scan);
 
         abort_unless($scan->status === 'completed', 404);
 
@@ -308,44 +303,23 @@ class ReceiptScanController extends Controller
             return back()->withErrors(['items' => $message])->withInput();
         }
 
-        $saved = 0;
-        $failures = [];
-
-        foreach ($payloads as $payload) {
-            try {
-                $inserted = $supabase->insert($accessToken, 'food_items', $payload);
-
-                if (! empty($inserted)) {
-                    $saved++;
-                } else {
-                    $failures[] = $payload['name'];
-                    Log::warning('Receipt item insert returned no row.', [
-                        'scan_id' => $scan->id,
-                        'item' => $payload['name'],
-                        'household_id' => $householdId,
-                    ]);
-                }
-            } catch (SupabaseException $e) {
-                $failures[] = $payload['name'];
-                Log::warning('Receipt item insert failed.', [
-                    'scan_id' => $scan->id,
-                    'item' => $payload['name'],
-                    'household_id' => $householdId,
-                    'error_code' => $e->errorCode,
-                    'status' => $e->status,
-                    'message' => $e->getMessage(),
-                ]);
-            }
+        // Satu request = satu transaksi di Postgres: semua bahan tersimpan, atau tidak ada sama sekali.
+        try {
+            $saved = count($supabase->insertMany($accessToken, 'food_items', $payloads, 'id'));
+        } catch (SupabaseException $e) {
+            Log::warning('Receipt items insert failed.', [
+                'scan_id' => $scan->id,
+                'household_id' => $householdId,
+                'error_code' => $e->errorCode,
+                'status' => $e->status,
+                'message' => $e->getMessage(),
+            ]);
+            $saved = 0;
         }
 
         if ($saved === 0) {
-            $detail = $failures === []
-                ? 'Pilih setidaknya satu bahan makanan untuk disimpan.'
-                : 'Bahan tidak dapat disimpan. Periksa kembali kategori, satuan, dan tanggal.';
-
-            // Sama: kembalikan isian user.
             return back()->withErrors([
-                'items' => $detail,
+                'items' => 'Bahan tidak dapat disimpan. Periksa kembali kategori, satuan, dan tanggal.',
             ])->withInput();
         }
 

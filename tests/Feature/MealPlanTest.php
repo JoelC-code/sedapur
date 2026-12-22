@@ -170,8 +170,10 @@ it('generates a 7-day meal plan with Gemini and auto-adds missing ingredients to
         'test.supabase.co/rest/v1/shopping_list_items*' => function (Request $request) {
             if ($request->method() === 'GET') {
                 // Wortel sudah ada di daftar belanja yang belum dicentang, jadi tidak boleh diduplikasi.
+                // "Telur" bukan "Telur ayam", jadi Telur ayam tetap harus masuk.
                 return Http::response([
                     ['id' => 9, 'name' => 'Wortel', 'quantity' => 2, 'unit' => 'buah', 'is_checked' => false, 'created_at' => '2026-12-03T01:00:00+00:00'],
+                    ['id' => 10, 'name' => 'Telur', 'quantity' => 1, 'unit' => 'buah', 'is_checked' => false, 'created_at' => '2026-12-03T01:00:00+00:00'],
                 ]);
             }
 

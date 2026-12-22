@@ -294,7 +294,8 @@ class MealPlanService
 
             foreach ($existingUnchecked as $existing) {
                 $haystack = mb_strtolower(trim((string) $existing['nama']));
-                if ($haystack !== '' && ($haystack === $needle || str_contains($haystack, $needle) || str_contains($needle, $haystack))) {
+                // Sama persis saja: "telur" di daftar tidak boleh menutupi "telur puyuh" yang memang perlu dibeli.
+                if ($haystack === $needle) {
                     $alreadyListed = true;
                     break;
                 }

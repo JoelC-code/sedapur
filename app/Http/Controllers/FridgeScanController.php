@@ -284,42 +284,24 @@ class FridgeScanController extends Controller
             return back()->withErrors(['items' => $message])->withInput();
         }
 
-        $saved = 0;
-        $failures = [];
-
-        foreach ($payloads as $payload) {
-            try {
-                $inserted = $supabase->insert($accessToken, 'food_items', $payload);
-
-                if (! empty($inserted)) {
-                    $saved++;
-                } else {
-                    $failures[] = $payload['name'];
-                    Log::warning('Fridge item insert returned no row.', [
-                        'scan_id' => $scan->id,
-                        'item' => $payload['name'],
-                        'household_id' => $householdId,
-                    ]);
-                }
-            } catch (SupabaseException $e) {
-                $failures[] = $payload['name'];
-                Log::warning('Fridge item insert failed.', [
-                    'scan_id' => $scan->id,
-                    'item' => $payload['name'],
-                    'household_id' => $householdId,
-                    'error_code' => $e->errorCode,
-                    'status' => $e->status,
-                    'message' => $e->getMessage(),
-                ]);
-            }
+        // Satu request = satu transaksi di Postgres: semua bahan tersimpan, atau tidak ada sama sekali.
+        try {
+            $saved = count($supabase->insertMany($accessToken, 'food_items', $payloads, 'id'));
+        } catch (SupabaseException $e) {
+            Log::warning('Fridge items insert failed.', [
+                'scan_id' => $scan->id,
+                'household_id' => $householdId,
+                'error_code' => $e->errorCode,
+                'status' => $e->status,
+                'message' => $e->getMessage(),
+            ]);
+            $saved = 0;
         }
 
         if ($saved === 0) {
-            $detail = $failures === []
-                ? 'Pilih setidaknya satu bahan makanan untuk disimpan.'
-                : 'Bahan tidak dapat disimpan. Periksa kembali kategori, satuan, dan tanggal.';
-
-            return back()->withErrors(['items' => $detail])->withInput();
+            return back()->withErrors([
+                'items' => 'Bahan tidak dapat disimpan. Periksa kembali kategori, satuan, dan tanggal.',
+            ])->withInput();
         }
 
         $scan->update(['result' => [...($scan->result ?? []), 'saved_at' => now()->toIso8601String()]]);
