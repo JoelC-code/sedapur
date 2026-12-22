@@ -25,7 +25,7 @@ Return JSON with this exact structure:
     "total": null,
     "items": [
         {
-            "name": "BAYAM HIJAU",
+            "name": "Bayam Hijau",
             "quantity": 2,
             "unit": "ikat",
             "unit_price": 3000,
@@ -39,8 +39,11 @@ Return JSON with this exact structure:
 
 Rules:
 
-1. Extract every purchased item.
-2. Preserve the original product name where possible.
+1. Extract every purchased item. If the same product is printed on several
+   lines, return it once with the quantities and line totals added up.
+2. Write the product name the way people say it, in Title Case, keeping the
+   brand and expanding receipt abbreviations ("INDOMIE GRG" -> "Indomie Goreng",
+   "SO NICE SOSIS" -> "Sosis So Nice").
 3. Understand Indonesian receipt abbreviations.
 4. Do not invent unreadable information.
 5. Use null for unknown values.
@@ -50,13 +53,16 @@ Rules:
    If the receipt shows no unit, pick the natural one for the product
    (eggs -> butir, leafy greens -> ikat, milk carton -> kotak,
    bottled drinks -> botol, canned food -> kaleng, snacks/noodles -> bungkus,
-   weighed produce or meat -> kg). Use "buah" only if nothing fits.
+   weighed produce or meat -> kg only when its weight is printed, e.g.
+   "0.512 KG"; with no printed weight use buah or bungkus with quantity 1).
+   1 ons = 100 g. Use "buah" only if nothing fits.
    A size printed in the product line (e.g. "1 500 ml x 7,000" or "Teh 350ml")
    is the package size, not the quantity: quantity is the number of packages
    (here 1) and unit is the package (botol, kotak, bungkus or kaleng).
    Put the size of ONE package in weight_grams, in grams or ml
    ("GULAKU 1KG" -> 1000, "TEH 350ML" -> 350). Use null if no size is printed.
-6. Prices must be numeric, without currency symbols.
+6. Prices must be whole rupiah numbers, without currency symbols or
+   separators ("26rb" or "26k" -> 26000, "18.500" -> 18500).
    For a receipt line written as <quantity> <unit> x <unit price>,
    set the fields to the parsed quantity, normalized unit, numeric unit price,
    and the numeric line total. This is an example pattern, not a fixed receipt value.
@@ -64,11 +70,14 @@ Rules:
    the photo is blurry, tilted or creased. Read it carefully. If only the
    line total is readable, still fill total_price; if only one price is
    printed and quantity is 1, use it for both unit_price and total_price.
-   Discount lines ("DISC", "POTONGAN", negative amounts) are not items.
+   A discount line ("DISC", "POTONGAN", a negative amount) is not an item:
+   subtract it from the total_price of the item printed directly above it.
 7. Distinguish food products from non-food products.
-   is_food means a grocery ingredient or packaged product to store at home.
-   Ready-to-eat restaurant or fast food (e.g. es teh, nasi goreng, ayam
-   goreng, burger, combo or "paket" meals) is not food here: set is_food false.
+   is_food is true for anything edible bought at a supermarket, minimarket or
+   market, including drinks, ice cream and seasoning mixes (e.g. "Bumbu Nasi
+   Goreng"). is_food is false for non-edible goods (soap, tissue, plastic bags)
+   and for ready-to-eat meals on a restaurant or cafe receipt (es teh, nasi
+   goreng, burger, combo or "paket" meals).
    For food items set "category" to exactly one of these keys:
 {{CATEGORIES}}
 8. Do not treat the receipt's total as an item's price.

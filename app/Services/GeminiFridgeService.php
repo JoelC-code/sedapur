@@ -26,7 +26,6 @@ Return JSON with this exact structure:
             "name": "Telur Ayam",
             "quantity": 6,
             "unit": "butir",
-            "unit_price": 0,
             "weight_grams": null,
             "category": "susu_telur",
             "is_food": true
@@ -52,15 +51,20 @@ Rules:
 6. weight_grams: the size of ONE package in grams (or ml for liquids), only
    if it is clearly printed on a visible label (6 cans of "189 ml" -> 189,
    quantity 6). Otherwise use null. Do not guess.
-7. unit_price is always 0 (prices cannot be seen in a fridge photo).
-8. is_food is false for non-food things (containers, condiments' empty
-   bottles, medicine, ice trays, etc.). Include them only if clearly
+7. Food inside a container (a tupperware of rendang, a covered plate of
+   fried rice, an opened can of sardines) is listed as that food, not as the
+   container. Cooked food and leftovers are food.
+8. is_food is false only for things that are not eaten: medicine, cosmetics,
+   ice trays, empty containers or empty bottles. Include them only if clearly
    visible, otherwise skip them.
 9. Ignore items that are too blurry, hidden, or ambiguous to identify.
    Do not invent items.
-10. Do not estimate nutritional values.
-11. Do not calculate expiry dates or freshness.
-12. Return valid JSON only.
+10. Only list physical items stored in the photo. If the photo is not of a
+    fridge, pantry or food storage (for example a receipt, a person or a
+    screen), return {"items": []}. Do not read items from printed text.
+11. Do not estimate nutritional values.
+12. Do not calculate expiry dates or freshness.
+13. Return valid JSON only.
 PROMPT);
 
         $response = Http::timeout(120)
