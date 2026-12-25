@@ -240,14 +240,17 @@ class ReceiptScanController extends Controller
 
             $quantity = (float) ($submitted['quantity'] ?? $original['quantity'] ?? 1);
             $unitPrice = ReceiptPriceNormalizer::unitPrice(
-                $submitted['unit_price'] ?? $original['unit_price'] ?? 0
+                array_key_exists('unit_price', $submitted)
+                    ? $submitted['unit_price']
+                    : ($original['unit_price'] ?? 0)
             );
             $price = ReceiptPriceNormalizer::lineTotal($quantity, $unitPrice);
             $unit = $this->normalizeUnit((string) ($submitted['unit'] ?? $original['unit'] ?? 'buah'));
             $category = (string) ($submitted['category'] ?? $original['category'] ?? 'lainnya');
             $category = array_key_exists($category, DemoData::CATEGORIES) ? $category : 'lainnya';
-            $weight = is_numeric($submitted['weight_grams'] ?? null)
-                ? (float) $submitted['weight_grams']
+            $weightValue = array_key_exists('weight_grams', $submitted) ? $submitted['weight_grams'] : null;
+            $weight = is_numeric($weightValue)
+                ? (float) $weightValue
                 : null;
             $purchasedAt = $this->validDate(
                 $submitted['purchased_at'] ?? now('Asia/Jakarta')->toDateString()

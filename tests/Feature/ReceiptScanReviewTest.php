@@ -221,6 +221,39 @@ it('saves a checked food item to the household fridge as a scanned item', functi
     Http::assertSentCount(2);
 });
 
+it('does not restore extracted price or weight when cleared for a receipt scan', function () {
+    $scan = completedScan();
+    $scan->update(['result' => [
+        ...$scan->result,
+        'items' => [[
+            'name' => 'Bayam hijau',
+            'quantity' => 2,
+            'unit' => 'ikat',
+            'unit_price' => 3000,
+            'weight_grams' => 500,
+            'is_food' => true,
+        ]],
+    ]]);
+
+    $this->withSession(supabaseSession())
+        ->post(route('scan.save', $scan), ['items' => [[
+            'selected' => '1',
+            'name' => 'Bayam hijau',
+            'quantity' => '2',
+            'unit_price' => '',
+            'weight_grams' => '',
+            'unit' => 'ikat',
+            'category' => 'sayur',
+            'purchased_at' => '2026-11-19',
+            'expires_at' => '2026-11-24',
+        ]]])
+        ->assertRedirect(route('fridge.index'));
+
+    Http::assertSent(fn (Request $request) => str_contains($request->url(), '/rest/v1/rpc/add_food_items')
+        && $request['p_items'][0]['price'] === null
+        && $request['p_items'][0]['weight_grams'] === null);
+});
+
 it('does not save the same scan twice after going back', function () {
     $scan = completedScan();
     $session = supabaseSession();
