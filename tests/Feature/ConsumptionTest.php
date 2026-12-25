@@ -83,3 +83,19 @@ it('rejects unknown food and bad input without saving', function (array $input, 
     'tidak ada data gizi' => [['name' => 'Zzzz', 'grams' => 100], 'name'],
     'berat nol' => [['name' => 'Nasi', 'grams' => 0], 'grams'],
 ]);
+
+it('fills the calorie bar in proportion to the daily target', function (int $calories, string $width) {
+    Http::fake([
+        'test.supabase.co/rest/v1/household_members*' => Http::response([]),
+        'test.supabase.co/rest/v1/food_items*' => Http::response([]),
+        'test.supabase.co/rest/v1/consumption_daily*' => Http::response([
+            ['day' => '2026-11-27', 'calories' => $calories, 'protein_g' => 50, 'carbs_g' => 0, 'fat_g' => 0],
+        ]),
+        'test.supabase.co/rest/v1/consumption_logs*' => Http::response([]),
+    ]);
+
+    $this->withSession(supabaseSession())->get('/gizi')->assertOk()->assertSee('style="width: '.$width.'%"', false);
+})->with([
+    'seperempat target' => [500, '25'],
+    'lebih dari target tetap penuh' => [3000, '100'],
+]);

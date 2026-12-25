@@ -61,8 +61,8 @@
                 @error('unit') <p class="mt-1.5 text-xs font-medium text-danger">{{ $message }}</p> @enderror
             </div>
             <div>
-                <label class="label" for="weight_grams">Berat (g) · opsional</label>
-                <input id="weight_grams" name="weight_grams" type="number" min="1" step="any" inputmode="decimal" class="input" value="{{ old('weight_grams', $item['berat_gram'] ?? '') }}">
+                <label class="label" for="weight_grams">{{ $editing && $item['jumlah_awal_angka'] > $item['jumlah_angka'] ? 'Berat awal (g) · opsional' : 'Berat (g) · opsional' }}</label>
+                <input id="weight_grams" name="weight_grams" type="number" min="1" step="any" inputmode="decimal" class="input" value="{{ old('weight_grams', $item['berat_awal_gram'] ?? '') }}">
                 @error('weight_grams') <p class="mt-1.5 text-xs font-medium text-danger">{{ $message }}</p> @enderror
             </div>
             <div>

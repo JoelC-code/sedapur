@@ -3,6 +3,8 @@
     $k = $n['konsumsi'];
     $f = $n['kulkas'];
     $macroTotal = max(1, $k['protein'] + $k['karbo'] + $k['lemak']);
+    // Panjang batang = kalori hari ini terhadap target; pembagian warnanya mengikuti makro.
+    $calorieFill = min(100, $k['hari_ini'] / max(1, $k['target']) * 100);
 @endphp
 <x-layouts.app title="Gizi & kalori" active="nutrition.index">
     <x-page-header title="Gizi & kalori" subtitle="Dihitung dari porsi yang dicatat dan data gizi per bahan" :back="route('dashboard')">
@@ -26,9 +28,9 @@
                     <p class="stat-label">Konsumsi saya · hari ini</p>
                     <p class="mt-1 text-3xl font-extrabold">{{ D::number($k['hari_ini']) }} <span class="text-sm font-semibold text-muted">/ {{ D::number($k['target']) }} kkal</span></p>
                     <div class="mt-3 flex h-2.5 overflow-hidden rounded-full bg-sand-dark">
-                        <i class="bg-olive-700" style="width: {{ $k['protein'] / $macroTotal * 62 }}%"></i>
-                        <i class="bg-amber" style="width: {{ $k['karbo'] / $macroTotal * 62 }}%"></i>
-                        <i class="bg-brand" style="width: {{ $k['lemak'] / $macroTotal * 62 }}%"></i>
+                        <i class="bg-olive-700" style="width: {{ $k['protein'] / $macroTotal * $calorieFill }}%"></i>
+                        <i class="bg-amber" style="width: {{ $k['karbo'] / $macroTotal * $calorieFill }}%"></i>
+                        <i class="bg-brand" style="width: {{ $k['lemak'] / $macroTotal * $calorieFill }}%"></i>
                     </div>
                     <ul class="mt-3 space-y-1 text-xs">
                         <li class="flex items-center gap-2"><i class="size-2 rounded-full bg-olive-700"></i> Protein {{ $k['protein'] }} g</li>

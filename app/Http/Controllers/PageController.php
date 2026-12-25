@@ -54,6 +54,7 @@ class PageController extends Controller
                 'terbuang_short' => str_replace('.', ',', round($waste['terbuang'] / 1000, 1)).'rb',
             ],
             'waste' => $waste,
+            'aiSummary' => app(WasteSummaryService::class)->forCurrentHousehold(waitForAi: false),
             'todayMenu' => $this->todayMenu(),
             'nutrition' => $this->nutritionSummary(),
             'activities' => $activities,

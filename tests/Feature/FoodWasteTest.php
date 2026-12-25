@@ -67,3 +67,46 @@ it('shows zeros instead of failing when there is no data or Supabase is down', f
         ->assertSee('Rp 0')
         ->assertSee('Belum ada bahan yang dibuang bulan ini.');
 });
+
+function fakeOneWastedItem(mixed $gemini): void
+{
+    Http::fake([
+        'test.supabase.co/rest/v1/food_items*' => fn (Request $request) => Http::response(
+            str_contains(urldecode($request->url()), 'in.(dimasak,dibuang)')
+                ? [['name' => 'Bayam', 'category' => 'sayur', 'quantity' => 1, 'initial_quantity' => 1, 'price' => 10000, 'status' => 'dibuang', 'status_changed_at' => '2026-11-10T03:00:00+00:00']]
+                : []
+        ),
+        'test.supabase.co/*' => Http::response([]),
+        'generativelanguage.googleapis.com/*' => $gemini,
+    ]);
+}
+
+function geminiCalls(): int
+{
+    return Http::recorded(fn (Request $request) => str_contains($request->url(), 'generativelanguage'))->count();
+}
+
+it('opens Home without waiting for the AI summary and shows it on the next visit', function () {
+    fakeOneWastedItem(Http::response(['candidates' => [['content' => ['parts' => [['text' => json_encode(['ringkasan' => 'Ringkasan buatan AI.', 'saran' => ['Beli secukupnya.']])]]]]]]));
+
+    // Ringkasan AI dibuat setelah halaman terkirim, jadi kunjungan pertama memakai teks hitungan sendiri.
+    $this->withSession(supabaseSession())->get('/')
+        ->assertOk()
+        ->assertSee('Bayam paling sering terbuang.')
+        ->assertDontSee('Ringkasan buatan AI.');
+
+    $this->withSession(supabaseSession())->get('/')->assertOk()->assertSee('Ringkasan buatan AI.');
+    expect(geminiCalls())->toBe(1);
+});
+
+it('does not ask the AI again right after it failed', function () {
+    fakeOneWastedItem(Http::response(['error' => 'bad request'], 400));
+
+    $this->withSession(supabaseSession())->get('/food-waste')->assertOk()->assertSee('Bayam paling sering terbuang.');
+    $this->withSession(supabaseSession())->get('/food-waste')->assertOk();
+    expect(geminiCalls())->toBe(1);
+
+    Carbon::setTestNow(now()->addMinutes(11));
+    $this->withSession(supabaseSession())->get('/food-waste')->assertOk();
+    expect(geminiCalls())->toBe(2);
+});

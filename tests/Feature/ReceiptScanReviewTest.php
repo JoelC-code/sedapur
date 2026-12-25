@@ -485,3 +485,16 @@ it('forbids viewing or saving a scan that belongs to another user', function () 
 
     Http::assertNotSent(fn (Request $request) => str_contains($request->url(), '/rest/v1/rpc/add_food_items'));
 });
+
+it('writes the nutrition serving size once', function (array $serving, string $text) {
+    $scan = completedScan();
+    $result = $scan->result;
+    $result['items'][0]['nutrition'] = ['status' => 'success', 'data' => ['name' => 'Bayam', 'calories' => 23, 'protein' => 2.9, 'carbohydrates' => 3.6, 'fat' => 0.4, ...$serving]];
+    $scan->update(['result' => $result]);
+
+    $this->withSession(supabaseSession())->get(route('scan.review', $scan))->assertOk()->assertSee($text);
+})->with([
+    'FatSecret per 100 g' => [['metric_serving_amount' => 100, 'metric_serving_unit' => '100g', 'data_source' => 'fatsecret'], '· Per 100g'],
+    'FatSecret per cangkir' => [['metric_serving_amount' => 100, 'metric_serving_unit' => '1 cup', 'data_source' => 'fatsecret'], '· Per 1 cup'],
+    'TKPI' => [['metric_serving_amount' => 100, 'metric_serving_unit' => 'g', 'data_source' => 'tkpi'], '· Per 100 g'],
+]);
