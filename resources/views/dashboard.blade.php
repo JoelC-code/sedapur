@@ -10,7 +10,7 @@
         </div>
         <form action="{{ route('fridge.index') }}" class="relative hidden w-80 lg:block">
             <x-icon name="search" class="absolute top-1/2 left-4 size-4 -translate-y-1/2 text-muted" />
-            <input name="q" class="input h-11 pl-10" placeholder="Cari bahan atau resep">
+            <input name="q" class="input h-11 pl-10" placeholder="Cari bahan" aria-label="Cari bahan">
         </form>
         <x-avatars class="hidden lg:flex" />
         <a href="{{ route('household.settings') }}" class="grid size-10 place-items-center rounded-full bg-sand lg:hidden" aria-label="Rumah & akun"><x-icon name="user" class="size-4" /></a>
@@ -46,11 +46,14 @@
                 <div class="flex items-center justify-between">
                     <div>
                         <p class="stat-label">Perlu perhatian</p>
-                        <h2 class="text-lg font-bold"><span class="text-warn">{{ $expiring->count() }} bahan</span> segera kedaluwarsa</h2>
+                        <h2 class="text-lg font-bold"><span class="text-warn">{{ $expiring->count() }} bahan</span> perlu dicek</h2>
                     </div>
                     <a href="{{ route('fridge.index') }}" class="text-xs font-semibold text-brand">Lihat semua</a>
                 </div>
 
+                @if ($expiring->isEmpty())
+                    <p class="mt-3 text-sm text-muted">Tidak ada bahan yang mendekati kedaluwarsa.</p>
+                @else
                 {{-- HP: kartu --}}
                 <div class="mt-3 space-y-2 lg:hidden">
                     @foreach ($expiring->take(3) as $item)
@@ -78,6 +81,7 @@
                         @endforeach
                     </tbody>
                 </table>
+                @endif
             </section>
 
             {{-- Menu hari ini --}}
@@ -135,7 +139,7 @@
 
             <div class="space-y-3 lg:hidden">
                 @include('partials.ai-summary-card')
-                <div class="flex items-center gap-3 rounded-2xl bg-white p-3 ring-1 ring-black/10">
+                <div id="install-card" hidden class="flex items-center gap-3 rounded-2xl bg-white p-3 ring-1 ring-black/10">
                     <x-icon name="phone" class="size-5 text-olive-700" />
                     <div class="min-w-0 flex-1">
                         <p class="text-sm font-semibold">Pasang {{ config('app.name') }} di HP</p>
@@ -179,9 +183,10 @@
     </div>
 
     <script>
-        // Tombol "Pasang" memakai prompt instalasi PWA bila browser mendukung.
+        // Kartu "Pasang" hanya muncul bila browser bisa memasang app (tidak di iPhone atau saat sudah terpasang).
+        const installCard = document.getElementById('install-card');
         let deferredPrompt;
-        window.addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); deferredPrompt = e; });
-        document.getElementById('install-pwa')?.addEventListener('click', () => deferredPrompt?.prompt());
+        window.addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); deferredPrompt = e; installCard.hidden = false; });
+        document.getElementById('install-pwa').addEventListener('click', () => { installCard.hidden = true; deferredPrompt.prompt(); });
     </script>
 </x-layouts.app>

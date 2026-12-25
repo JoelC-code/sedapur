@@ -49,7 +49,7 @@ class PageController extends Controller
                     (int) SupabaseSession::household()['id'],
                     $household['kapasitas'],
                 )['capacity'], $household['kapasitas'], false),
-                'segera' => $expiring->count(),
+                'segera' => $expiring->where('sisa_hari', '>=', 0)->count(),
                 'lewat' => $expiring->filter(fn ($i) => $i['sisa_hari'] < 0)->count(),
                 'terbuang_short' => str_replace('.', ',', round($waste['terbuang'] / 1000, 1)).'rb',
             ],
