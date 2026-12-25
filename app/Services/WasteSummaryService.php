@@ -27,7 +27,11 @@ class WasteSummaryService
         private GeminiSummaryWasteService $geminiService,
     ) {}
 
-    public function forCurrentHousehold(): array
+    /**
+     * @param  bool  $waitForAi  false: jangan menahan halaman; ringkasan AI dibuat setelah halaman terkirim
+     * @return array<string, mixed>
+     */
+    public function forCurrentHousehold(bool $waitForAi = true): array
     {
         $householdId = (int) (SupabaseSession::household()['id'] ?? 0);
         $now = Carbon::now('Asia/Jakarta');
@@ -50,7 +54,7 @@ class WasteSummaryService
 
         $stats = $this->compute($rows, $now);
 
-        return [...$stats, ...$this->narrative($householdId, $stats)];
+        return [...$stats, ...$this->narrative($householdId, $stats, $waitForAi)];
     }
 
     private function compute(array $rows, Carbon $now): array
@@ -133,7 +137,7 @@ class WasteSummaryService
         ];
     }
 
-    private function narrative(int $householdId, array $stats): array
+    private function narrative(int $householdId, array $stats, bool $waitForAi): array
     {
         if ($stats['dimasak'] + $stats['dibuang'] === 0) {
             return [
@@ -158,13 +162,44 @@ class WasteSummaryService
 
         $cacheKey = 'waste-summary:'.$householdId.':'.md5(json_encode($payload));
 
-        try {
-            return Cache::remember($cacheKey, now()->addHours(12), fn () => $this->geminiService->summarize($payload));
-        } catch (Throwable $e) {
-            Log::warning('Waste AI summary failed.', ['error' => $e->getMessage()]);
+        if (is_array($cached = Cache::get($cacheKey))) {
+            return $cached;
+        }
+
+        if (! $waitForAi) {
+            defer(fn () => $this->generate($cacheKey, $payload), $cacheKey);
 
             return $this->fallback($stats);
         }
+
+        return $this->generate($cacheKey, $payload) ?? $this->fallback($stats);
+    }
+
+    /**
+     * Minta ringkasan ke Gemini dan simpan 12 jam. Setelah gagal, tidak dicoba lagi selama 10 menit
+     * supaya halaman berikutnya tidak ikut menunggu.
+     *
+     * @param  array<string, mixed>  $payload
+     * @return array{ringkasan: string, saran: list<string>}|null
+     */
+    private function generate(string $cacheKey, array $payload): ?array
+    {
+        if (Cache::has($cacheKey.':failed')) {
+            return null;
+        }
+
+        try {
+            $summary = $this->geminiService->summarize($payload);
+        } catch (Throwable $e) {
+            Log::warning('Waste AI summary failed.', ['error' => $e->getMessage()]);
+            Cache::put($cacheKey.':failed', true, now()->addMinutes(10));
+
+            return null;
+        }
+
+        Cache::put($cacheKey, $summary, now()->addHours(12));
+
+        return $summary;
     }
 
     private function fallback(array $stats): array
