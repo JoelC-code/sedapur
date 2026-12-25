@@ -240,3 +240,36 @@ it('asks for a new link when the reset token is expired or already used', functi
 
     Http::assertNotSent(fn (Request $request) => str_ends_with($request->url(), '/auth/v1/user'));
 });
+
+it('keeps the reset link usable when Supabase rejects the new password', function () {
+    Http::fake([
+        'test.supabase.co/auth/v1/verify' => Http::sequence()
+            ->push(supabaseAuthSession('recovery-token'))
+            ->push(['code' => 403, 'error_code' => 'otp_expired', 'msg' => 'x'], 403),
+        'test.supabase.co/auth/v1/user' => Http::sequence()
+            ->push(['code' => 422, 'error_code' => 'same_password', 'msg' => 'x'], 422)
+            ->push(['id' => 'u1']),
+        'test.supabase.co/auth/v1/logout*' => Http::response(null, 204),
+    ]);
+    $reset = fn (string $password) => $this->from('/atur-ulang-sandi?token_hash=abc123')
+        ->post('/atur-ulang-sandi', ['token_hash' => 'abc123', 'password' => $password, 'password_confirmation' => $password]);
+
+    $reset('lamalama1')
+        ->assertRedirect('/atur-ulang-sandi?token_hash=abc123')
+        ->assertSessionHasErrors(['password' => 'Kata sandi baru harus berbeda dari kata sandi lama.']);
+
+    $reset('barubaru1')
+        ->assertRedirect(route('login'))
+        ->assertSessionHas('status', 'Kata sandi diganti. Silakan masuk.')
+        ->assertSessionMissing('password_recovery');
+});
+
+it('does not reuse a saved recovery token for a different reset link', function () {
+    Http::fake(['test.supabase.co/auth/v1/verify' => Http::response(['code' => 403, 'error_code' => 'otp_expired', 'msg' => 'x'], 403)]);
+
+    $this->withSession(['password_recovery' => ['link' => hash('sha256', 'abc123'), 'access_token' => 'recovery-token', 'expires_at' => time() + 3600]])
+        ->post('/atur-ulang-sandi', ['token_hash' => 'lain', 'password' => 'barubaru1', 'password_confirmation' => 'barubaru1'])
+        ->assertRedirect(route('password.request'));
+
+    Http::assertNotSent(fn (Request $request) => str_ends_with($request->url(), '/auth/v1/user'));
+});

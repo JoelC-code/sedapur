@@ -20,6 +20,8 @@ use Illuminate\View\View;
  */
 class AuthController extends Controller
 {
+    private const RECOVERY_KEY = 'password_recovery';
+
     public function __construct(private SupabaseService $supabase) {}
 
     public function showLogin(): View
@@ -105,7 +107,7 @@ class AuthController extends Controller
     public function resetPassword(ResetPasswordRequest $request): RedirectResponse
     {
         try {
-            $session = $this->supabase->verifyRecovery($request->validated('token_hash'));
+            $accessToken = $this->recoveryToken($request->validated('token_hash'));
         } catch (SupabaseException $e) {
             $message = $e->errorCode === 'connection_failed'
                 ? $this->message($e)
@@ -113,8 +115,6 @@ class AuthController extends Controller
 
             return redirect()->route('password.request')->withErrors(['email' => $message]);
         }
-
-        $accessToken = (string) ($session['access_token'] ?? '');
 
         try {
             $this->supabase->updatePassword($accessToken, $request->validated('password'));
@@ -135,6 +135,30 @@ class AuthController extends Controller
         $request->session()->regenerateToken();
 
         return redirect()->route('login')->with('status', 'Kata sandi diganti. Silakan masuk.');
+    }
+
+    /**
+     * Link email hanya bisa ditukar sekali. Hasilnya disimpan di session server, supaya kata sandi yang
+     * ditolak (mis. sama dengan yang lama) bisa diganti dan dikirim ulang tanpa meminta link baru.
+     */
+    private function recoveryToken(string $tokenHash): string
+    {
+        $saved = session(self::RECOVERY_KEY);
+
+        if (is_array($saved) && $saved['link'] === hash('sha256', $tokenHash) && $saved['expires_at'] > time()) {
+            return $saved['access_token'];
+        }
+
+        $session = $this->supabase->verifyRecovery($tokenHash);
+        $accessToken = (string) ($session['access_token'] ?? '');
+
+        session()->put(self::RECOVERY_KEY, [
+            'link' => hash('sha256', $tokenHash),
+            'access_token' => $accessToken,
+            'expires_at' => time() + (int) ($session['expires_in'] ?? 0),
+        ]);
+
+        return $accessToken;
     }
 
     public function editPassword(): View
