@@ -8,7 +8,7 @@
 @endphp
 <x-layouts.app title="Gizi & kalori" active="nutrition.index">
     <x-page-header title="Gizi & kalori" subtitle="Dihitung dari porsi yang dicatat dan data gizi per bahan" :back="route('dashboard')">
-        <span class="chip hidden lg:inline-flex">Minggu ini</span>
+        <span class="chip hidden lg:inline-flex">7 hari terakhir</span>
     </x-page-header>
 
     @if (session('status'))
@@ -41,7 +41,7 @@
 
                 <section class="card">
                     <div class="mb-3 flex items-center justify-between">
-                        <h2 class="font-bold">Minggu ini</h2>
+                        <h2 class="font-bold">7 hari terakhir</h2>
                         <span class="text-[11px] text-muted">rata-rata {{ D::number($k['rata_rata']) }} kkal</span>
                     </div>
                     @include('partials.bar-chart', ['bars' => $k['minggu'], 'height' => 'h-28'])

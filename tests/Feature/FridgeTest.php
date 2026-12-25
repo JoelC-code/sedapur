@@ -230,3 +230,37 @@ it('keeps the original weight in the edit form so saving does not shrink it twic
         ->assertSee('Berat awal (g)')
         ->assertSee('value="360"', false);
 });
+
+it('counts expired items apart from the ones about to expire on the dashboard', function () {
+    $today = now('Asia/Jakarta');
+    Http::fake([
+        'test.supabase.co/rest/v1/food_items*' => Http::response([
+            fridgeRow(['id' => 1, 'expires_at' => $today->copy()->subDays(3)->toDateString()]),
+            fridgeRow(['id' => 2, 'expires_at' => $today->copy()->addDay()->toDateString()]),
+        ]),
+        '*' => Http::response([]),
+    ]);
+
+    $this->withSession(supabaseSession())->get('/')
+        ->assertOk()
+        ->assertViewHas('stats', fn (array $stats) => $stats['segera'] === 1 && $stats['lewat'] === 1);
+});
+
+it('gives the member dot the avatar colour of that member', function () {
+    fakeMembersAnd([]);
+    session(supabaseSession());
+
+    expect(view('partials.member-dot', ['name' => 'Hans Vere Liem'])->render())->toContain('bg-olive-700');
+});
+
+it('falls back to an existing fridge when the last opened one is gone', function () {
+    Http::fake([
+        'test.supabase.co/rest/v1/households*' => Http::response([['fridge_capacity' => 50, 'food_items' => []]]),
+        'test.supabase.co/rest/v1/fridges*' => Http::response([['id' => 7, 'name' => 'Kulkas dapur', 'capacity' => 20]]),
+        '*' => Http::response([]),
+    ]);
+
+    $this->withSession([...supabaseSession(), 'last_fridge_id' => 99])->get('/items/manual')
+        ->assertOk()
+        ->assertSee('<option value="7" selected', false);
+});
