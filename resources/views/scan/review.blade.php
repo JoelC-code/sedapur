@@ -177,7 +177,7 @@
                             <label class="{{ $field }}">
                                 <small class="{{ $fieldLabel }}">Jumlah</small>
                                 <input type="number" name="items[{{ $i }}][quantity]" value="{{ $card['quantity'] }}"
-                                    step="any" min="0.01" inputmode="decimal" data-receipt-qty
+                                    step="any" min="0.01" inputmode="decimal" data-receipt-qty data-receipt-required @required($card['selected'])
                                     class="{{ $control }} min-w-0">
                             </label>
                             <label class="{{ $field }}">
@@ -248,11 +248,16 @@
                                     @endif
                                 </div>
                                 @if ($card['nutrition'])
-                                    @php $nutrition = $card['nutrition']; @endphp
+                                    @php
+                                        $nutrition = $card['nutrition'];
+                                        // Satuan FatSecret sudah berisi angkanya ("100g", "1 cup"); TKPI hanya "g".
+                                        $serving = $nutrition['metric_serving_unit'] ?? 'g';
+                                        $serving = preg_match('/\d/', $serving) ? $serving : ($nutrition['metric_serving_amount'] ?? 100).' '.$serving;
+                                    @endphp
                                     <div class="mt-2">
                                         <p class="mb-3 text-xs text-muted">
                                             {{ $nutrition['name'] ?? $card['name'] }}
-                                            · Per {{ $nutrition['metric_serving_amount'] ?? 100 }} {{ $nutrition['metric_serving_unit'] ?? 'g' }}
+                                            · Per {{ $serving }}
                                         </p>
                                         <div class="grid grid-cols-2 gap-2 sm:grid-cols-4">
                                             @foreach ([['Kalori', 'calories', 'kkal'], ['Protein', 'protein', 'g'], ['Karbohidrat', 'carbohydrates', 'g'], ['Lemak', 'fat', 'g']] as [$label, $key, $suffix])
