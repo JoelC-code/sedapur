@@ -11,8 +11,14 @@ document.addEventListener("click", (event) => {
         return;
     }
 
-    // Klik di luar isi dialog (backdrop) menutup dialog.
+    // Klik di luar kotak dialog (backdrop) menutup dialog; klik di tepi dalamnya tidak.
     if (event.target instanceof HTMLDialogElement) {
-        event.target.close();
+        const box = event.target.getBoundingClientRect();
+        const inside = event.clientX >= box.left && event.clientX <= box.right
+            && event.clientY >= box.top && event.clientY <= box.bottom;
+        if (!inside) event.target.close();
     }
 });
+
+// Dialog yang isiannya ditolak server dibuka lagi supaya pesannya terlihat.
+document.querySelector("dialog[data-auto-open]")?.showModal();

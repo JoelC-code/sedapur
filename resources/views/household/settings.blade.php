@@ -16,7 +16,7 @@
                 <button type="button" data-open="edit-profile" class="grid size-10 place-items-center rounded-full bg-white hover:bg-sand-dark" aria-label="Ubah profil"><x-icon name="edit" class="size-4" /></button>
             </section>
 
-            <dialog id="edit-profile" class="m-auto w-[min(420px,calc(100%-2rem))] rounded-[24px] bg-white p-6 shadow-xl">
+            <dialog id="edit-profile" @if ($errors->profile->any()) data-auto-open @endif class="m-auto w-[min(420px,calc(100%-2rem))] rounded-[24px] bg-white p-6 shadow-xl">
                 <div class="flex items-center justify-between gap-2">
                     <h2 class="text-lg font-extrabold">Ubah profil</h2>
                     <button type="button" data-close class="grid size-9 place-items-center rounded-full bg-sand hover:bg-sand-dark" aria-label="Tutup"><x-icon name="x" class="size-4" /></button>
@@ -26,8 +26,8 @@
                     @method('PATCH')
                     <div>
                         <label for="profile-name" class="label">Nama tampilan</label>
-                        <input id="profile-name" name="name" value="{{ old('name', $user['nama']) }}" maxlength="80" required class="input">
-                        @error('name') <p class="mt-1.5 text-xs font-medium text-danger">{{ $message }}</p> @enderror
+                        <input id="profile-name" name="name" value="{{ $errors->profile->any() ? old('name') : $user['nama'] }}" maxlength="80" required class="input">
+                        @error('name', 'profile') <p class="mt-1.5 text-xs font-medium text-danger">{{ $message }}</p> @enderror
                     </div>
                     <div class="flex justify-end gap-2">
                         <button type="button" data-close class="btn-soft btn-sm">Batal</button>
@@ -42,7 +42,7 @@
                         <p class="stat-label">Rumah</p>
                         <p class="font-bold">{{ $household['nama'] }}</p>
                     </div>
-                    <span @class(['badge', 'bg-ok-soft text-brand-dark' => $user['role'] === 'owner', 'bg-white text-muted' => $user['role'] !== 'owner'])>{{ ucfirst($user['role']) }}</span>
+                    <span @class(['badge', 'bg-ok-soft text-brand-dark' => $user['role'] === 'owner', 'bg-white text-muted' => $user['role'] !== 'owner'])>{{ $user['role'] === 'owner' ? 'Pemilik' : 'Anggota' }}</span>
                 </div>
                 @if ($user['role'] === 'owner' && $household['kode_undangan'])
                     <p class="stat-label mt-3">Kode undangan</p>
@@ -55,7 +55,7 @@
                     </div>
                     <p class="mt-2 h-4 text-xs font-medium text-olive-700" data-copy-status aria-live="polite"></p>
                 @else
-                    <p class="mt-3 text-xs text-muted">Kode undangan hanya bisa dilihat dan dibagikan oleh owner rumah.</p>
+                    <p class="mt-3 text-xs text-muted">Kode undangan hanya bisa dilihat dan dibagikan oleh pemilik rumah.</p>
                 @endif
 
                 <div class="mt-3 border-t border-line pt-3">
@@ -66,7 +66,7 @@
                         <form method="POST" action="{{ route('household.capacity') }}" class="mt-2 space-y-2">
                             @csrf
                             @method('PATCH')
-                            <div class="flex flex-wrap gap-1.5" data-choice>
+                            <div class="pick flex flex-wrap gap-1.5" data-choice>
                                 @foreach ($presets ?? [20 => 'Mini · 20', 50 => '1 Pintu · 50', 100 => '2 Pintu · 100', 150 => 'Besar · 150'] as $val => $label)
                                     <button type="button" data-capacity-preset="{{ $val }}" @class(['chip bg-white text-xs', 'is-active' => (int) old('fridge_capacity', $household['kapasitas']) === $val])>{{ $label }}</button>
                                 @endforeach
@@ -80,7 +80,7 @@
                             @error('fridge_capacity') <p class="text-xs font-medium text-danger">{{ $message }}</p> @enderror
                         </form>
                     @else
-                        <p class="mt-1 text-sm font-bold">{{ $household['kapasitas'] }} bahan <span class="text-xs font-normal text-muted">· diatur oleh owner</span></p>
+                        <p class="mt-1 text-sm font-bold">{{ $household['kapasitas'] }} bahan <span class="text-xs font-normal text-muted">· diatur oleh pemilik</span></p>
                     @endif
                 </div>
 
@@ -127,7 +127,7 @@
                 @if ($user['role'] === 'owner')
                     <form method="POST" action="{{ route('household.fridges.store') }}" class="mt-3 flex items-center gap-2">
                         @csrf
-                        <input name="name" value="{{ old('name') }}" maxlength="40" required placeholder="Nama kulkas, mis. Freezer" aria-label="Nama kulkas baru" class="input h-10 min-w-0 flex-1">
+                        <input name="name" value="{{ $errors->profile->any() ? '' : old('name') }}" maxlength="40" required placeholder="Nama kulkas, mis. Freezer" aria-label="Nama kulkas baru" class="input h-10 min-w-0 flex-1">
                         <input name="capacity" type="number" min="1" max="1000" step="1" inputmode="numeric" required value="{{ old('capacity', 50) }}"
                                aria-label="Kapasitas kulkas baru" class="input h-10 w-20 px-2 text-center">
                         <button class="btn-primary btn-sm shrink-0">Tambah</button>
@@ -136,7 +136,7 @@
                     @error('name') <p class="mt-1.5 text-xs font-medium text-danger">{{ $message }}</p> @enderror
                     @error('capacity') <p class="mt-1.5 text-xs font-medium text-danger">{{ $message }}</p> @enderror
                 @elseif (! $fridges)
-                    <p class="mt-2 text-xs text-muted">Belum ada. Owner bisa menambahkannya.</p>
+                    <p class="mt-2 text-xs text-muted">Belum ada. Pemilik rumah bisa menambahkannya.</p>
                 @endif
             </section>
 
@@ -148,7 +148,7 @@
                             <x-icon name="home" class="size-4 text-olive-700" />
                             <span class="flex-1">
                                 <span class="block text-sm font-bold">{{ $home['name'] }}</span>
-                                <span class="text-[11px] text-muted">{{ ucfirst($home['role']) }}</span>
+                                <span class="text-[11px] text-muted">{{ $home['role'] === 'owner' ? 'Pemilik' : 'Anggota' }}</span>
                             </span>
                             @if ($home['id'] === $authHousehold['id'])
                                 <span class="badge bg-ok-soft text-brand-dark">Aktif</span>
@@ -176,7 +176,7 @@
                                 <span class="block text-sm font-bold">{{ $m['lengkap'] }}</span>
                                 <span class="text-[11px] text-muted">Gabung {{ $m['joined_at'] }}</span>
                             </span>
-                            <span @class(['badge', 'bg-ok-soft text-brand-dark' => $m['role'] === 'owner', 'bg-sand text-muted' => $m['role'] !== 'owner'])>{{ ucfirst($m['role']) }}</span>
+                            <span @class(['badge', 'bg-ok-soft text-brand-dark' => $m['role'] === 'owner', 'bg-sand text-muted' => $m['role'] !== 'owner'])>{{ $m['role'] === 'owner' ? 'Pemilik' : 'Anggota' }}</span>
                             @if ($user['role'] === 'owner' && ! $m['is_self'])
                                 <form method="POST" action="{{ route('household.members.destroy', $m['user_id']) }}" data-confirm="Keluarkan {{ $m['nama'] }} dari rumah ini?">
                                     @csrf

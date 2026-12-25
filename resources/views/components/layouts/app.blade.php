@@ -70,7 +70,7 @@
                 <span class="grid size-8 place-items-center rounded-full bg-olive-200 text-[13px] font-extrabold text-olive-700">{{ mb_substr($user['nama'], 0, 1) }}</span>
                 <span class="min-w-0 flex-1">
                     <span class="block truncate text-sm font-bold">{{ $user['nama'] }}</span>
-                    <span class="block text-[11px] text-white/60">{{ ucfirst($user['role']) }}</span>
+                    <span class="block text-[11px] text-white/60">{{ $user['role'] === 'owner' ? 'Pemilik' : 'Anggota' }}</span>
                 </span>
                 <form method="POST" action="{{ route('logout') }}">
                     @csrf

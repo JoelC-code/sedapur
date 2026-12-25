@@ -79,3 +79,11 @@ document.addEventListener("click", (event) => {
         input.value = preset.dataset.capacityPreset;
     }
 });
+
+// Angka yang diketik sendiri: sorot preset yang sama, atau tidak ada.
+document.addEventListener("input", (event) => {
+    if (event.target.name !== "fridge_capacity") return;
+    event.target.form.querySelectorAll("[data-capacity-preset]").forEach((b) => {
+        b.classList.toggle("is-active", b.dataset.capacityPreset === event.target.value);
+    });
+});

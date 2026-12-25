@@ -10,7 +10,7 @@
             <span class="grid size-9 place-items-center rounded-xl bg-white text-olive-700"><x-icon name="home" class="size-4" /></span>
             <div>
                 <p class="text-sm font-semibold">Buat rumah / kos baru</p>
-                <p class="text-xs text-muted">Kamu jadi pemilik (owner)</p>
+                <p class="text-xs text-muted">Kamu jadi pemilik</p>
             </div>
         </div>
         <input name="name" value="{{ old('name') }}" class="input mt-3 bg-white" placeholder="Kos Melati Lt. 2" maxlength="80" aria-label="Nama rumah" required>
@@ -18,7 +18,7 @@
 
         <div class="mt-3">
             <label for="fridge_capacity" class="block text-xs font-semibold text-muted">Kapasitas maksimal kulkas (jumlah bahan)</label>
-            <div class="mt-1.5 flex flex-wrap gap-1.5" data-choice>
+            <div class="pick mt-1.5 flex flex-wrap gap-1.5" data-choice>
                 @foreach ($presets ?? [20 => 'Mini · 20', 50 => '1 Pintu · 50', 100 => '2 Pintu · 100', 150 => 'Besar · 150'] as $val => $label)
                     <button type="button" data-capacity-preset="{{ $val }}" @class(['chip bg-white text-xs', 'is-active' => (int) old('fridge_capacity', $defaultCapacity ?? 50) === $val])>{{ $label }}</button>
                 @endforeach

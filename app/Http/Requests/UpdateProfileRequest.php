@@ -7,6 +7,9 @@ use Illuminate\Foundation\Http\FormRequest;
 
 class UpdateProfileRequest extends FormRequest
 {
+    /** Form Kulkas di halaman yang sama juga punya kolom "name". */
+    protected $errorBag = 'profile';
+
     public function authorize(): bool
     {
         return SupabaseSession::check();

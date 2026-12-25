@@ -160,7 +160,7 @@ it('shows the invite code only to the owner', function () {
 
     $this->withSession(supabaseSession(['id' => 1, 'name' => 'Kos Melati', 'invite_code' => null, 'role' => 'member']))->get('/rumah')
         ->assertDontSee('Bagikan kode')
-        ->assertSee('Kode undangan hanya bisa dilihat dan dibagikan oleh owner rumah.')
+        ->assertSee('Kode undangan hanya bisa dilihat dan dibagikan oleh pemilik rumah.')
         ->assertSee('Keluar dari rumah ini');
 });
 
@@ -289,4 +289,18 @@ it('deletes a fridge of the active household', function () {
     Http::assertSent(fn (Request $request) => $request->method() === 'DELETE'
         && str_contains(urldecode($request->url()), 'id=eq.7')
         && str_contains(urldecode($request->url()), 'household_id=eq.1'));
+});
+
+it('shows a rejected profile name inside the profile dialog, not on the fridge form', function () {
+    Http::fake([
+        'test.supabase.co/rest/v1/household_members*' => Http::response([]),
+        'test.supabase.co/rest/v1/profiles*' => Http::response([['email_reminders' => true]]),
+        'test.supabase.co/rest/v1/fridges*' => Http::response([]),
+    ]);
+
+    $this->withSession(supabaseSession())->from('/rumah')->followingRedirects()
+        ->patch('/rumah/profil', ['name' => ''])
+        ->assertOk()
+        ->assertSeeInOrder(['id="edit-profile"', 'data-auto-open', 'text-danger', 'Simpan'], false)
+        ->assertViewHas('errors', fn ($errors) => $errors->profile->has('name') && $errors->isEmpty());
 });
