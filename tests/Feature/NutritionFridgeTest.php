@@ -41,7 +41,8 @@ it('summarizes available fridge items by category using only FatSecret and TKPI 
             'jumlah_angka' => 1,
             'jumlah_awal_angka' => 2,
             'satuan' => 'kotak',
-            'berat_gram' => 500,
+            'berat_gram' => 250,
+            'berat_awal_gram' => 500,
         ]),
         nutritionFoodItem([
             'nama' => 'Kantong plastik',

@@ -257,6 +257,8 @@ class FoodItemService
         $expiresAt = $row['expires_at'] ? Carbon::parse($row['expires_at'], 'Asia/Jakarta') : null;
         $quantity = (float) $row['quantity'];
         $initial = max((float) ($row['initial_quantity'] ?? $quantity), $quantity);
+        // weight_grams adalah berat saat bahan ditambahkan dan tidak ikut berkurang saat dipakai.
+        $initialWeight = $row['weight_grams'] !== null ? (float) $row['weight_grams'] : null;
 
         return [
             'id' => (int) $row['id'],
@@ -267,9 +269,10 @@ class FoodItemService
             'jumlah_awal_angka' => $initial,
             'sisa_persen' => (int) round($quantity / $initial * 100),
             'pakai' => $this->useOptions($row['unit'], $quantity, $initial),
-            'slider' => $this->useSlider($row['unit'], $quantity, $initial, $row['weight_grams'] !== null ? (float) $row['weight_grams'] : null),
+            'slider' => $this->useSlider($row['unit'], $quantity, $initial, $initialWeight),
             'satuan' => $row['unit'],
-            'berat_gram' => $row['weight_grams'] !== null ? (float) $row['weight_grams'] : null,
+            'berat_gram' => $initialWeight !== null ? $initialWeight * $quantity / $initial : null,
+            'berat_awal_gram' => $initialWeight,
             'harga' => $row['price'] !== null ? (int) $row['price'] : null,
             'ditambah_oleh' => $memberNames[$row['added_by'] ?? ''] ?? 'Mantan anggota',
             'tgl_beli' => $row['purchased_at'] ? Carbon::parse($row['purchased_at']) : null,

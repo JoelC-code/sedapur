@@ -133,13 +133,8 @@ class FridgeNutritionService
             return $quantity * 1000;
         }
 
-        $initialQuantity = (float) ($item['jumlah_awal_angka'] ?? $quantity);
-        $initialWeight = (float) ($item['berat_gram'] ?? 0);
+        $weight = (float) ($item['berat_gram'] ?? 0);
 
-        if ($initialQuantity <= 0 || $initialWeight <= 0) {
-            return null;
-        }
-
-        return $initialWeight * $quantity / $initialQuantity;
+        return $weight > 0 ? $weight : null;
     }
 }

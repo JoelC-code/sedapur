@@ -211,3 +211,22 @@ it('only accepts cooked or wasted as a new status', function () {
     $this->withSession(supabaseSession())->patch('/kulkas/3/status', ['status' => 'tersedia'])
         ->assertSessionHasErrors('status');
 });
+
+it('shows the remaining weight after part of an item was used', function () {
+    $eggs = fridgeRow(['name' => 'Telur', 'quantity' => 3, 'initial_quantity' => 6, 'unit' => 'butir', 'weight_grams' => 360]);
+    fakeMembersAnd([Http::response([$eggs]), Http::response([$eggs])]);
+
+    $this->withSession(supabaseSession())->get('/kulkas/3')
+        ->assertOk()
+        ->assertSee('180 g')
+        ->assertDontSee('360 g');
+});
+
+it('keeps the original weight in the edit form so saving does not shrink it twice', function () {
+    fakeMembersAnd([Http::response([fridgeRow(['quantity' => 3, 'initial_quantity' => 6, 'unit' => 'butir', 'weight_grams' => 360])])]);
+
+    $this->withSession(supabaseSession())->get('/kulkas/3/ubah')
+        ->assertOk()
+        ->assertSee('Berat awal (g)')
+        ->assertSee('value="360"', false);
+});
