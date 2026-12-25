@@ -36,6 +36,7 @@
             <p class="text-sm text-muted">Koneksi ke server sedang bermasalah. Muat ulang halaman sebentar lagi.</p>
         </div>
     @else
+    @if($search === '' || $fromFridge->isNotEmpty() || $saved->isEmpty())
         <h2 class="mt-5 mb-2.5 font-bold">Dari isi kulkasmu</h2>
         @if ($fromFridge->isEmpty())
             <div class="card-sand py-8 text-center">
@@ -74,7 +75,9 @@
                 @endforeach
             </div>
         @endif
+        @endif
 
+        @if ($search === '' || $saved->isNotEmpty())
         <h2 class="mt-6 mb-2.5 font-bold">Resep tersimpan</h2>
         @if ($saved->isEmpty())
             <p class="card text-sm text-muted">Belum ada resep yang disimpan. Buka detail resep lalu tekan "Simpan" untuk menyimpannya di sini.</p>
@@ -90,6 +93,7 @@
                     </a>
                 @endforeach
             </div>
+        @endif
         @endif
     @endif
 </x-layouts.app>

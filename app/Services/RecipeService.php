@@ -214,7 +214,12 @@ class RecipeService
         ], 'id');
     }
 
-    /**
+    public function isPantryStaple(string $name): bool
+    {
+        return in_array(mb_strtolower(trim($name)), self::PANTRY_STAPLES, true);
+    }
+
+        /**
      * @param  array<string, mixed>  $row
      * @param  list<array<string, mixed>>  $fridgeItems
      * @return array<string, mixed>
@@ -235,6 +240,7 @@ class RecipeService
                 'satuan' => (string) ($ingredient['unit'] ?? 'buah'),
                 'gram' => $ingredient['grams'] !== null ? (float) $ingredient['grams'] : null,
                 'ada' => $match !== null,
+                'bumbu_dasar' => $this->isPantryStaple((string) $ingredient['name']),
                 'tag' => $match !== null ? $this->urgencyTag($match['sisa_hari'] ?? null) : null,
             ];
         }, $rawIngredients);
@@ -258,11 +264,6 @@ class RecipeService
             'bahan' => $ingredients,
             'langkah' => $steps,
         ];
-    }
-
-    public function isPantryStaple(string $name): bool
-    {
-        return in_array(mb_strtolower(trim($name)), self::PANTRY_STAPLES, true);
     }
 
     /**

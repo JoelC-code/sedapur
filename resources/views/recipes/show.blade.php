@@ -1,5 +1,8 @@
 @php
     $missing = collect($recipe['bahan'])->where('ada', false);
+    $toBuy = $missing
+        ->where('bumbu_dasar', false)
+        ->unique(fn (array $b): string => mb_strtolower(trim($b['nama'])));
     $formatMacro = fn (float|int $value): string => str_replace('.', ',', (string) round((float) $value, 1));
 @endphp
 <x-layouts.app :title="$recipe['nama']" active="menu.index" bare>
@@ -17,10 +20,10 @@
             <input type="hidden" name="is_saved" value="{{ $recipe['tersimpan'] ? 0 : 1 }}">
             <button class="btn-ghost btn-sm">{{ $recipe['tersimpan'] ? 'Tersimpan' : 'Simpan resep' }}</button>
         </form>
-        @if ($missing->isNotEmpty())
+        @if ($toBuy->isNotEmpty())
             <form method="POST" action="{{ route('recipes.shopping', $recipe['id']) }}">
                 @csrf
-                <button class="btn-ghost btn-sm"><x-icon name="cart" class="size-4" /> +{{ $missing->count() }} ke belanja</button>
+                <button class="btn-ghost btn-sm"><x-icon name="cart" class="size-4" /> +{{ $toBuy->count() }} ke belanja</button>
             </form>
         @endif
         <button type="button" data-open="log-portion" class="btn-primary btn-sm"><x-icon name="utensils" class="size-4" /> Catat porsi dimakan</button>
@@ -112,10 +115,10 @@
     </div>
 
     <div class="sticky bottom-0 -mx-5 mt-6 flex gap-2 border-t border-line bg-white px-5 pt-3 pb-5 lg:hidden">
-        @if ($missing->isNotEmpty())
+        @if ($toBuy->isNotEmpty())
             <form method="POST" action="{{ route('recipes.shopping', $recipe['id']) }}">
                 @csrf
-                <button class="btn-ghost">+{{ $missing->count() }} ke belanja</button>
+                <button class="btn-ghost">+{{ $toBuy->count() }} ke belanja</button>
             </form>
         @endif
         <button type="button" data-open="log-portion" class="btn-primary flex-1">Catat porsi dimakan</button>
