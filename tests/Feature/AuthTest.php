@@ -120,15 +120,15 @@ it('logs out when the refresh token is no longer valid', function () {
         ->assertSessionMissing('supabase');
 });
 
-it('signs out of Supabase and clears the session', function () {
-    Http::fake(['test.supabase.co/auth/v1/logout' => Http::response(null, 204)]);
+it('signs out of Supabase on this device only and clears the session', function () {
+    Http::fake(['test.supabase.co/auth/v1/logout?scope=local' => Http::response(null, 204)]);
 
     $this->withSession(supabaseSession())->post('/keluar')
         ->assertRedirect(route('login'))
         ->assertSessionMissing('supabase')
         ->assertSessionMissing('household');
 
-    Http::assertSent(fn (Request $request) => $request->url() === 'https://test.supabase.co/auth/v1/logout'
+    Http::assertSent(fn (Request $request) => $request->url() === 'https://test.supabase.co/auth/v1/logout?scope=local'
         && $request->hasHeader('Authorization', 'Bearer user-access-token'));
 });
 
@@ -181,7 +181,7 @@ it('sets the new password with the recovery token and signs every session out', 
     Http::fake([
         'test.supabase.co/auth/v1/verify' => Http::response(supabaseAuthSession('recovery-token')),
         'test.supabase.co/auth/v1/user' => Http::response(['id' => 'u1']),
-        'test.supabase.co/auth/v1/logout' => Http::response(null, 204),
+        'test.supabase.co/auth/v1/logout?scope=global' => Http::response(null, 204),
     ]);
 
     $this->post('/atur-ulang-sandi', ['token_hash' => 'abc123', 'password' => 'barubaru1', 'password_confirmation' => 'barubaru1'])
@@ -194,7 +194,7 @@ it('sets the new password with the recovery token and signs every session out', 
     Http::assertSent(fn (Request $request) => $request->method() === 'PUT'
         && $request->hasHeader('Authorization', 'Bearer recovery-token')
         && $request['password'] === 'barubaru1');
-    Http::assertSent(fn (Request $request) => str_ends_with($request->url(), '/auth/v1/logout'));
+    Http::assertSent(fn (Request $request) => str_ends_with($request->url(), '/auth/v1/logout?scope=global'));
 });
 
 it('lets a logged in user open the forgot password page', function () {

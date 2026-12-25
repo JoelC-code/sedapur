@@ -61,10 +61,13 @@ class SupabaseService
 
     /**
      * Cabut session di Supabase supaya refresh token tidak bisa dipakai lagi.
+     * Default Supabase adalah semua perangkat, jadi scope selalu dikirim: hanya perangkat ini, kecuali diminta.
      */
-    public function signOut(string $accessToken): void
+    public function signOut(string $accessToken, bool $everywhere = false): void
     {
-        $this->send(fn (PendingRequest $http) => $http->withToken($accessToken)->post($this->url('/auth/v1/logout')));
+        $scope = $everywhere ? 'global' : 'local';
+
+        $this->send(fn (PendingRequest $http) => $http->withToken($accessToken)->post($this->url("/auth/v1/logout?scope={$scope}")));
     }
 
     /**

@@ -124,7 +124,7 @@ class AuthController extends Controller
 
         try {
             // Keluarkan semua sesi lama: siapa pun yang tadi memakai kata sandi lama ikut keluar.
-            $this->supabase->signOut($accessToken);
+            $this->supabase->signOut($accessToken, everywhere: true);
         } catch (SupabaseException) {
             // Kata sandi sudah berganti; gagal logout sesi lama tidak menggagalkan reset.
         }
