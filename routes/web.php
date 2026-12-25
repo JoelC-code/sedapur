@@ -16,19 +16,20 @@ use Illuminate\Support\Facades\Route;
 Route::view('/tentang', 'about')->name('about');
 
 // Auth: Supabase Auth (email + kata sandi)
+// Batas percobaan (throttle:nama) didefinisikan di AppServiceProvider.
 Route::middleware('supabase.guest')->controller(AuthController::class)->group(function () {
     Route::get('/masuk', 'showLogin')->name('login');
-    Route::post('/masuk', 'login')->middleware('throttle:6,1')->name('login.store');
+    Route::post('/masuk', 'login')->middleware('throttle:login')->name('login.store');
     Route::get('/daftar', 'showRegister')->name('register');
-    Route::post('/daftar', 'register')->middleware('throttle:6,1')->name('register.store');
+    Route::post('/daftar', 'register')->middleware('throttle:register')->name('register.store');
 });
 
 // Lupa kata sandi: terbuka juga untuk user yang sedang masuk (dari "Lupa kata sandi lama?").
 Route::controller(AuthController::class)->group(function () {
     Route::get('/lupa-sandi', 'showForgotPassword')->name('password.request');
-    Route::post('/lupa-sandi', 'sendResetLink')->middleware('throttle:3,1')->name('password.email');
+    Route::post('/lupa-sandi', 'sendResetLink')->middleware('throttle:forgot-password')->name('password.email');
     Route::get('/atur-ulang-sandi', 'showResetPassword')->name('password.reset');
-    Route::post('/atur-ulang-sandi', 'resetPassword')->middleware('throttle:6,1')->name('password.update');
+    Route::post('/atur-ulang-sandi', 'resetPassword')->middleware('throttle:reset-password')->name('password.update');
 });
 
 Route::middleware('supabase.auth')->group(function () {
@@ -39,7 +40,7 @@ Route::middleware('supabase.auth')->group(function () {
     Route::controller(HouseholdController::class)->group(function () {
         Route::get('/rumah/mulai', 'setup')->name('household.setup');
         Route::post('/rumah', 'store')->name('household.store');
-        Route::post('/rumah/gabung', 'join')->middleware('throttle:10,1')->name('household.join');
+        Route::post('/rumah/gabung', 'join')->middleware('throttle:household-join')->name('household.join');
     });
 
     // Aplikasi: halaman masih memakai data contoh (App\Support\DemoData) sampai fiturnya tersambung.
@@ -57,12 +58,12 @@ Route::middleware('supabase.auth')->group(function () {
 
         Route::controller(MealPlanController::class)->group(function () {
             Route::get('/menu', 'index')->name('menu.index');
-            Route::post('/menu/buat', 'generate')->middleware('throttle:6,1')->name('menu.generate');
+            Route::post('/menu/buat', 'generate')->middleware('throttle:menu-generate')->name('menu.generate');
             Route::post('/menu/belanja', 'syncShopping')->name('menu.shopping');
         });
         Route::controller(RecipeController::class)->group(function () {
             Route::get('/resep', 'index')->name('recipes.index');
-            Route::post('/resep/buat', 'generate')->middleware('throttle:6,1')->name('recipes.generate');
+            Route::post('/resep/buat', 'generate')->middleware('throttle:recipe-generate')->name('recipes.generate');
             Route::get('/resep/{recipe}', 'show')->whereNumber('recipe')->name('recipes.show');
             Route::patch('/resep/{recipe}/simpan', 'updateSaved')->whereNumber('recipe')->name('recipes.save');
             Route::delete('/resep/{recipe}', 'destroy')->whereNumber('recipe')->name('recipes.destroy');
@@ -87,7 +88,7 @@ Route::middleware('supabase.auth')->group(function () {
         Route::patch('/rumah/profil', [HouseholdController::class, 'updateProfile'])->name('profile.update');
         Route::patch('/rumah/pengingat', [HouseholdController::class, 'updateEmailReminders'])->name('profile.reminders');
         Route::get('/akun/kata-sandi', [AuthController::class, 'editPassword'])->name('password.edit');
-        Route::put('/akun/kata-sandi', [AuthController::class, 'changePassword'])->middleware('throttle:6,1')->name('password.change');
+        Route::put('/akun/kata-sandi', [AuthController::class, 'changePassword'])->middleware('throttle:change-password')->name('password.change');
         Route::patch('/rumah/kapasitas', [HouseholdController::class, 'updateCapacity'])->name('household.capacity');
         Route::post('/rumah/pilih/{household}', [HouseholdController::class, 'switch'])->whereNumber('household')->name('household.switch');
         Route::post('/rumah/kulkas', [HouseholdController::class, 'storeFridge'])->name('household.fridges.store');
