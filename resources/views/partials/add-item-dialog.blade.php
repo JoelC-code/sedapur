@@ -39,7 +39,7 @@
                     <x-icon name="chevron-right" class="size-4 text-muted" />
                     <input type="file" name="photo" accept="image/*" capture="environment" class="sr-only"
                         data-scan="{{ route('fridge-scan.upload') }}" data-scan-field="photo"
-                        data-scan-label="foto kulkas">
+                        data-scan-label="kulkas">
                 </label>
             </div>
 

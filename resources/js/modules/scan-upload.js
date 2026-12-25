@@ -1,3 +1,14 @@
+import { shrinkPhoto } from './shrink-photo';
+
+// Pesan untuk user per status HTTP; pesan bawaan Laravel dan nginx berbahasa Inggris.
+const ERROR_MESSAGES = {
+    401: 'Sesi kamu sudah berakhir. Muat ulang halaman, lalu masuk lagi.',
+    413: 'Foto terlalu besar. Pakai foto di bawah 5 MB.',
+    419: 'Halaman sudah terlalu lama dibuka. Muat ulang halaman, lalu coba lagi.',
+    422: 'Foto tidak bisa dipakai. Pakai foto JPG, PNG, atau WebP di bawah 5 MB.',
+    429: 'Terlalu banyak percobaan. Tunggu sebentar, lalu coba lagi.',
+};
+
 document.addEventListener('change', async (event) => {
     const input = event.target;
 
@@ -8,16 +19,13 @@ document.addEventListener('change', async (event) => {
     const csrfToken = document.head.querySelector('meta[name="csrf-token"]')?.getAttribute('content');
 
     if (!csrfToken) {
-        alert('CSRF token tidak ditemukan.');
+        alert(ERROR_MESSAGES[419]);
         return;
     }
 
     // Default 'receipt' dan 'struk' supaya input struk lama tetap jalan.
     const field = input.dataset.scanField || 'receipt';
     const label = input.dataset.scanLabel || 'struk';
-
-    const formData = new FormData();
-    formData.append(field, input.files[0]);
 
     // Layar "memproses": upload + baca AI bisa belasan detik. Dialog <dialog> ada di top layer,
     // jadi ditutup dulu supaya layar ini terlihat di atasnya.
@@ -36,6 +44,10 @@ document.addEventListener('change', async (event) => {
     document.body.append(loading);
 
     try {
+        const photo = await shrinkPhoto(input.files[0]);
+        const formData = new FormData();
+        formData.append(field, photo);
+
         input.disabled = true;
 
         const response = await fetch(input.dataset.scan, {
@@ -47,21 +59,23 @@ document.addEventListener('change', async (event) => {
             body: formData,
         });
 
-        const data = await response.json();
+        // Halaman error dari server bisa berupa HTML, bukan JSON.
+        const data = await response.json().catch(() => ({}));
 
         if (data.redirect) {
             window.location.href = data.redirect;
             return;
         }
 
-        if (!response.ok) {
-            throw new Error(data.message || `Gagal mengunggah ${label}.`);
-        }
+        showError(ERROR_MESSAGES[response.status] ?? `Foto ${label} belum bisa diproses. Coba lagi sebentar.`);
     } catch (error) {
         console.error(`[Scan:${field}] Upload error:`, error);
+        showError('Foto belum terkirim. Periksa koneksi internet, lalu coba lagi.');
+    }
 
+    function showError(message) {
         loading.remove();
-        alert(error.message || `Terjadi kesalahan saat mengunggah ${label}.`);
+        alert(message);
 
         input.disabled = false;
         input.value = '';

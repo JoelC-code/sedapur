@@ -54,7 +54,7 @@
                 <input type="file" accept="image/*" capture="environment" class="sr-only"
                     name="{{ $isFridge ? 'photo' : 'receipt' }}"
                     data-scan="{{ $isFridge ? route('fridge-scan.upload') : route('scan.upload') }}"
-                    @if ($isFridge) data-scan-field="photo" data-scan-label="foto kulkas" @endif>
+                    @if ($isFridge) data-scan-field="photo" data-scan-label="kulkas" @endif>
             </label>
             <a href="{{ route('fridge.index') }}" class="btn-primary w-full">Kembali</a>
         </div>
