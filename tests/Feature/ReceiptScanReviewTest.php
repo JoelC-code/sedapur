@@ -498,3 +498,14 @@ it('writes the nutrition serving size once', function (array $serving, string $t
     'FatSecret per cangkir' => [['metric_serving_amount' => 100, 'metric_serving_unit' => '1 cup', 'data_source' => 'fatsecret'], '· Per 1 cup'],
     'TKPI' => [['metric_serving_amount' => 100, 'metric_serving_unit' => 'g', 'data_source' => 'tkpi'], '· Per 100 g'],
 ]);
+
+it('escapes the store name once and falls back to an existing fridge', function () {
+    $scan = completedScan();
+    $scan->update(['result' => [...$scan->result, 'store_name' => 'Toko A & B']]);
+
+    $this->withSession(supabaseSession() + ['last_fridge_id' => 99])->get(route('scan.review', $scan))
+        ->assertOk()
+        ->assertSee('Toko A &amp; B', false)
+        ->assertDontSee('&amp;amp;', false)
+        ->assertSee('selected data-capacity', false);
+});

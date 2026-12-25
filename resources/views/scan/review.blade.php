@@ -49,7 +49,7 @@
 <x-layouts.app title="Cek hasil scan" active="fridge.index" bare>
     {{-- CHANGED: subtitle --}}
     <x-page-header title="Cek hasil scan"
-        subtitle="{{ $isFridge ? count($rows).' bahan terdeteksi di kulkas' : count($rows).' item terdeteksi · '.($result['store_name'] ?? 'Toko') }}"
+        :subtitle="$isFridge ? count($rows).' bahan terdeteksi di kulkas' : count($rows).' item terdeteksi · '.($result['store_name'] ?? 'Toko')"
         :back="route('fridge.index')" />
 
     <div class="lg:grid lg:grid-cols-[320px_1fr] lg:gap-8">
@@ -106,7 +106,7 @@
                 </p>
             @endif
             @php
-                $selectedFridge = ! empty($fridges) ? (string) old('fridge_id', session('last_fridge_id') ?? $fridges[0]['id']) : '';
+                $selectedFridge = ! empty($fridges) ? (string) old('fridge_id', (collect($fridges)->firstWhere('id', session('last_fridge_id')) ?? $fridges[0])['id']) : '';
                 // Bar mengikuti kulkas di "Simpan di" (sama dengan yang dicek saat simpan); tanpa pilihan = semua kulkas.
                 $shownCapacity = $fridgeCapacities[(int) $selectedFridge] ?? $capacity;
                 $shownName = isset($fridgeCapacities[(int) $selectedFridge])

@@ -66,6 +66,12 @@ function initReceiptReview() {
         expiry.value = `${start.getFullYear()}-${pad(start.getMonth() + 1)}-${pad(start.getDate())}`;
     };
 
+    // Isian salah di "Detail info" yang tertutup: buka dulu, supaya browser bisa menampilkan pesannya.
+    form.addEventListener("invalid", (event) => {
+        const details = event.target.closest("details");
+        if (details) details.open = true;
+    }, true);
+
     form.addEventListener("input", refresh);
     form.addEventListener("change", (event) => {
         const item = event.target.closest("[data-receipt-item]");
