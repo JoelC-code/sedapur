@@ -153,6 +153,56 @@ it('saves the entered unit price and purchase date for fridge scans', function (
         && $request['p_items'][0]['input_source'] === 'scan_kulkas');
 });
 
+it('does not restore the AI unit price when it is cleared for a fridge scan', function () {
+    $scan = completedFridgeScan();
+    $scan->update(['result' => [
+        'items' => [[
+            'name' => 'Beras',
+            'quantity' => 2,
+            'unit' => 'kg',
+            'unit_price' => 2500,
+            'is_food' => true,
+        ]],
+    ]]);
+
+    $this->withSession(supabaseSession())
+        ->post(route('fridge-scan.save', $scan), ['items' => [[
+            'selected' => '1',
+            'name' => 'Beras',
+            'quantity' => '2',
+            'unit_price' => '',
+            'unit' => 'kg',
+            'category' => 'lainnya',
+            'purchased_at' => '2026-11-19',
+            'expires_at' => '2026-11-26',
+        ]]])
+        ->assertRedirect(route('fridge.index'));
+
+    Http::assertSent(fn (Request $request) => str_contains($request->url(), '/rest/v1/rpc/add_food_items')
+        && $request['p_items'][0]['price'] === null);
+});
+
+it('requires a quantity instead of restoring the AI quantity when cleared for a fridge scan', function () {
+    $scan = completedFridgeScan();
+
+    $this->withSession(supabaseSession())
+        ->from(route('fridge-scan.review', $scan))
+        ->post(route('fridge-scan.save', $scan), ['items' => [[
+            'selected' => '1',
+            'name' => 'Beras',
+            'quantity' => '',
+            'unit_price' => '',
+            'unit' => 'kg',
+            'category' => 'lainnya',
+            'purchased_at' => '2026-11-19',
+            'expires_at' => '2026-11-26',
+        ]]])
+        ->assertRedirect(route('fridge-scan.review', $scan))
+        ->assertSessionHasErrors('items.0.quantity');
+
+    Http::assertNotSent(fn (Request $request) => str_contains($request->url(), '/rest/v1/rpc/add_food_items'));
+});
+
 it('saves a checked food item to the household fridge as a scanned item', function () {
     $scan = completedScan();
 

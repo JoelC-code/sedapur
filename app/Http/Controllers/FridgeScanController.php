@@ -195,7 +195,7 @@ class FridgeScanController extends Controller
             'items' => ['required', 'array'],
             'items.*.selected' => ['nullable', 'boolean'],
             'items.*.name' => ['nullable', 'string', 'max:120'],
-            'items.*.quantity' => ['nullable', 'numeric', 'gt:0', 'max:99999999'],
+            'items.*.quantity' => ['required_if:items.*.selected,1', 'nullable', 'numeric', 'gt:0', 'max:99999999'],
             'items.*.unit_price' => ['nullable', 'integer', 'min:0', 'max:2000000000'],
             'items.*.unit' => ['nullable', Rule::in(FoodItemService::UNITS)],
             'items.*.category' => ['nullable', Rule::in(array_keys(DemoData::CATEGORIES))],
@@ -228,12 +228,14 @@ class FridgeScanController extends Controller
                 continue;
             }
 
-            $quantity = (float) ($submitted['quantity'] ?? $original['quantity'] ?? 1);
+            $quantity = (float) $submitted['quantity'];
             if ($quantity <= 0) {
                 continue;
             }
 
-            $unitPrice = (int) ($submitted['unit_price'] ?? $original['unit_price'] ?? 0);
+            $unitPrice = array_key_exists('unit_price', $submitted)
+                ? (int) ($submitted['unit_price'] ?? 0)
+                : (int) ($original['unit_price'] ?? 0);
             $price = $unitPrice > 0 ? (int) round($quantity * $unitPrice) : null;
             $unit = ReceiptPriceNormalizer::unit((string) ($submitted['unit'] ?? $original['unit'] ?? 'buah'));
             $category = (string) ($submitted['category'] ?? $original['category'] ?? 'lainnya');
