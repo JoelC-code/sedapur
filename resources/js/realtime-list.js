@@ -1,6 +1,7 @@
 // Daftar live (belanja, kulkas): Supabase Realtime (postgres_changes) memberi tahu bahwa tabel
 // [data-realtime-table] milik rumah ini berubah, lalu isi elemen itu dimuat ulang dari server
 // (HTML Blade, sudah di-escape): dari data-list-url bila ada, kalau tidak dari halaman ini sendiri.
+// Dari halaman sendiri, elemen [data-realtime-part] (judul, kapasitas, detail) ikut diganti bila isinya berubah.
 // Browser hanya memegang publishable key dan access token user; RLS menentukan event yang boleh diterima.
 import { createClient } from "@supabase/supabase-js";
 
@@ -17,6 +18,12 @@ let expiresAt = 0;
 let pendingToken = null;
 let ended = false;
 let reloadTimer;
+
+// HTML terakhir dari server per bagian. Dibandingkan dengan ini, bukan dengan DOM, supaya slider yang
+// sedang digeser user tidak kembali ke awal saat bahan lain berubah.
+const partHtml = new Map(
+    [...document.querySelectorAll("[data-realtime-part]")].map((part) => [part.dataset.realtimePart, part.outerHTML]),
+);
 
 const setStatus = (state, text) => {
     if (!status) return;
@@ -61,9 +68,21 @@ async function reloadList() {
     }
     if (!response.ok) return;
     const html = await response.text();
-    root.innerHTML = root.dataset.listUrl
-        ? html
-        : (new DOMParser().parseFromString(html, "text/html").querySelector("[data-realtime-table]")?.innerHTML ?? root.innerHTML);
+    if (root.dataset.listUrl) {
+        root.innerHTML = html;
+        return;
+    }
+    const page = new DOMParser().parseFromString(html, "text/html");
+    const list = page.querySelector("[data-realtime-table]");
+    // Server gagal membaca data: angkanya 0, jadi biarkan tampilan terakhir yang benar.
+    if (!list || "loadFailed" in list.dataset) return;
+    root.innerHTML = list.innerHTML;
+    for (const [name, shown] of partHtml) {
+        const fresh = page.querySelector(`[data-realtime-part="${name}"]`);
+        if (!fresh || fresh.outerHTML === shown) continue;
+        partHtml.set(name, fresh.outerHTML);
+        document.querySelector(`[data-realtime-part="${name}"]`)?.replaceWith(fresh);
+    }
 }
 
 const scheduleReload = () => {

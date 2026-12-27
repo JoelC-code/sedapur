@@ -12,7 +12,7 @@
                     <x-icon name="search" class="absolute top-1/2 left-4 size-4 -translate-y-1/2 text-muted" />
                     <input name="q" value="{{ request('q') }}" class="input h-11 pl-10" placeholder="Cari bahan">
                 </form>
-                <button type="button" data-open="add-item" class="btn-primary btn-sm hidden lg:inline-flex disabled:cursor-not-allowed disabled:opacity-50" @disabled($capacity['remaining'] === 0)><x-icon name="plus" class="size-4" /> Tambah bahan</button>
+                <button type="button" data-open="add-item" data-realtime-part="add-button" class="btn-primary btn-sm hidden lg:inline-flex disabled:cursor-not-allowed disabled:opacity-50" @disabled($capacity['remaining'] === 0)><x-icon name="plus" class="size-4" /> Tambah bahan</button>
             </x-page-header>
 
             @php
@@ -20,7 +20,7 @@
                 $capFull = $capacity['remaining'] === 0;
                 $capWarn = ! $capFull && $capPercent >= 80;
             @endphp
-            <div class="mb-4 rounded-2xl bg-sand px-4 py-3">
+            <div data-realtime-part="capacity" class="mb-4 rounded-2xl bg-sand px-4 py-3">
                 <div class="flex flex-wrap items-center justify-between gap-2 text-xs">
                     <span class="font-bold text-ink">Kapasitas {{ $fridgeId ? collect($fridges)->firstWhere('id', $fridgeId)['name'] : ($fridges ? 'semua kulkas' : 'kulkas') }} · Terpakai {{ $capacity['used'] }}/{{ $capacity['max'] }} bahan</span>
                     @if ($capFull)
@@ -68,12 +68,12 @@
 
             <p class="mt-4 mb-2 text-xs text-muted lg:hidden">Urut: paling cepat kedaluwarsa</p>
 
-            {{-- Realtime memuat ulang isi elemen ini saat anggota lain mengubah isi kulkas (resources/js/realtime-list.js). --}}
+            {{-- Realtime memuat ulang isi elemen ini dan setiap data-realtime-part saat anggota lain mengubah isi kulkas (resources/js/realtime-list.js). --}}
             <div data-realtime-table="food_items"
                 data-supabase-url="{{ config('services.supabase.url') }}"
                 data-supabase-key="{{ config('services.supabase.publishable_key') }}"
                 data-household-id="{{ $householdId }}"
-                data-token-url="{{ route('session.token') }}">
+                data-token-url="{{ route('session.token') }}" @if ($loadFailed) data-load-failed @endif>
             @if ($items->isEmpty())
                 <div class="card-sand mt-4 py-10 text-center">
                     <span class="mx-auto grid size-12 place-items-center rounded-full bg-white text-olive-700"><x-icon name="fridge" class="size-5" /></span>
@@ -133,7 +133,7 @@
                 [$label, $cls] = D::expiryBadge($selected['sisa_hari']);
                 $gizi = $selected['gizi'];
             @endphp
-            <aside class="lg:-my-0 lg:w-[380px] lg:shrink-0 lg:border-l lg:border-line lg:pt-6 lg:pl-6">
+            <aside data-realtime-part="detail" class="lg:-my-0 lg:w-[380px] lg:shrink-0 lg:border-l lg:border-line lg:pt-6 lg:pl-6">
                 <div class="mb-4 flex items-center justify-between">
                     <a href="{{ route('fridge.index') }}" class="grid size-10 place-items-center rounded-full bg-sand lg:hidden" aria-label="Kembali"><x-icon name="chevron-left" class="size-4" /></a>
                     <p class="stat-label hidden lg:block">Detail bahan</p>

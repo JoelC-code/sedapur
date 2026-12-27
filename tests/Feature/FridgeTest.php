@@ -114,6 +114,20 @@ it('subscribes the fridge list to Realtime with only the publishable key', funct
         ->assertDontSee('user-access-token');
 });
 
+it('marks the count, capacity, add button and detail panel for Realtime reloads', function () {
+    fakeMembersAnd([Http::response([fridgeRow()]), Http::response([fridgeRow()])]);
+
+    $this->withSession(supabaseSession())->get('/kulkas/3')
+        ->assertOk()
+        ->assertSeeInOrder([
+            'data-realtime-part="subtitle"', '1 bahan tersedia',
+            'data-realtime-part="add-button"',
+            'data-realtime-part="capacity"', 'Terpakai 1/50 bahan',
+            'data-realtime-part="detail"', '1000 ml',
+        ], false)
+        ->assertDontSee('data-load-failed', false);
+});
+
 it('offers fraction buttons only for round amounts and a slider for any amount', function (array $row, array $see, array $dontSee) {
     fakeMembersAnd([Http::response([]), Http::response([fridgeRow($row)])]);
 
@@ -160,7 +174,9 @@ it('tells the user when the fridge cannot be loaded', function () {
 
     $this->withSession(supabaseSession())->get('/kulkas')
         ->assertOk()
-        ->assertSee('Isi kulkas belum bisa dimuat');
+        ->assertSee('Isi kulkas belum bisa dimuat')
+        // Realtime mengabaikan halaman ini supaya angka 0 tidak menimpa tampilan yang benar.
+        ->assertSee('data-load-failed', false);
 });
 
 it('adds a manual item to the household fridge', function () {

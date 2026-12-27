@@ -9,7 +9,7 @@
     <div class="min-w-0 flex-1">
         <h1 class="truncate text-lg font-extrabold lg:text-[22px] lg:tracking-tight">{{ $title }}</h1>
         @if ($subtitle)
-            <p class="truncate text-xs text-muted lg:text-[13px]">{{ $subtitle }}</p>
+            <p data-realtime-part="subtitle" class="truncate text-xs text-muted lg:text-[13px]">{{ $subtitle }}</p>
         @endif
     </div>
     {{ $slot }}
