@@ -2,6 +2,7 @@
 
 namespace App\Http\Middleware;
 
+use App\Exceptions\SupabaseException;
 use App\Services\HouseholdService;
 use App\Support\SupabaseSession;
 use Closure;
@@ -20,24 +21,32 @@ class EnsureHousehold
     public function handle(Request $request, Closure $next): Response
     {
         $household = SupabaseSession::household();
+        $user = SupabaseSession::user();
 
-        if ($household === null) {
-            $user = SupabaseSession::user();
-            $household = $this->households->firstFor((string) SupabaseSession::accessToken(), (string) ($user['id'] ?? ''));
-
+        try {
+            $cached = $this->households->firstFor(
+                (string) SupabaseSession::accessToken(),
+                (string) ($user['id'] ?? ''),
+                $household['id'] ?? null,
+            );
+        } catch (SupabaseException $e) {
             if ($household === null) {
-                return redirect()->route('household.setup');
+                throw $e;
             }
 
-            SupabaseSession::setHousehold($household);
+            $cached = $household;
         }
 
-        if ($household !== null && ! isset($household['fridge_capacity'])) {
-            $household['fridge_capacity'] = HouseholdService::DEFAULT_CAPACITY;
-            SupabaseSession::setHousehold($household);
+        if($cached === null) {
+            SupabaseSession::forgetHousehold();
+
+            return redirect()->route('household.setup');
         }
 
-        View::share('authHousehold', $household);
+        $cached['fridge_capacity'] ??= HouseholdService::DEFAULT_CAPACITY;
+        SupabaseSession::setHousehold($cached);
+
+        View::share('authHousehold', $cached);
 
         return $next($request);
     }

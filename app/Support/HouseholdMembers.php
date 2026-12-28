@@ -33,8 +33,17 @@ class HouseholdMembers
         }
 
         try {
-            $members = Cache::remember(self::cacheKey($household['id']), self::TTL_SECONDS, fn () => app(HouseholdService::class)
-                ->members((string) SupabaseSession::accessToken(), $household['id']));
+            $key = self::cacheKey($household['id']);
+            $members = Cache::get($key);
+
+            if($members === null) {
+                $members = app(HouseholdService::class)
+                    ->members((string) SupabaseSession::accessToken(), $household['id']);
+
+                if(count($members) > 1) {
+                    Cache::put($key, $members, self::TTL_SECONDS);
+                }
+            }
         } catch (SupabaseException) {
             return [];
         }
