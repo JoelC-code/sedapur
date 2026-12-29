@@ -2,6 +2,7 @@
 
 use App\Models\FridgeScan;
 use App\Models\ReceiptScan;
+use App\Services\HouseholdService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\Http;
@@ -236,4 +237,20 @@ it('shows the capacity of the fridge chosen in "Simpan di" on the scan review', 
     $this->withSession([...supabaseSession(), 'last_fridge_id' => 8])->get(route('scan.review', $scan))
         ->assertOk()
         ->assertSeeInOrder(['Kapasitas', 'Kulkas lt2', 'terpakai', '2/10', 'Dapat dimasukkan maks. 8 bahan'], false);
+});
+
+it('shows members the capacity the owner just changed instead of the one in their session', function () {
+    app()->bind(HouseholdService::class);
+    Http::fake([
+        'test.supabase.co/rest/v1/household_members*' => Http::response([
+            ['role' => 'member', 'households' => ['id' => 1, 'name' => 'Kos Melati', 'fridge_capacity' => 80]],
+        ]),
+        '*' => Http::response([]),
+    ]);
+
+    $this->withSession(supabaseSession(['id' => 1, 'name' => 'Kos Melati', 'invite_code' => null, 'role' => 'member', 'fridge_capacity' => 50]))
+        ->get('/kulkas')
+        ->assertOk()
+        ->assertSee('0/80')
+        ->assertDontSee('0/50');
 });

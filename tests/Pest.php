@@ -1,5 +1,8 @@
 <?php
 
+use App\Services\HouseholdService;
+use App\Services\SupabaseService;
+use App\Support\SupabaseSession;
 use Tests\TestCase;
 
 /*
@@ -17,6 +20,20 @@ pest()->extend(TestCase::class)
  // ->use(Illuminate\Foundation\Testing\RefreshDatabase::class)
     ->beforeEach(function () {
         $this->withoutVite();
+
+        // EnsureHousehold mengecek keanggotaan di setiap halaman. Di tes, rumah di session dianggap masih sah;
+        // anggota yang dikeluarkan diuji di EnsureHouseholdTest.
+        app()->bind(HouseholdService::class, fn () => new class(app(SupabaseService::class)) extends HouseholdService
+        {
+            public function firstFor(string $accessToken, string $userId, ?int $householdId = null): ?array
+            {
+                $household = SupabaseSession::household();
+
+                return $household !== null && $household['id'] === $householdId
+                    ? $household
+                    : parent::firstFor($accessToken, $userId, $householdId);
+            }
+        });
     })->in('Feature');
 
 /*
