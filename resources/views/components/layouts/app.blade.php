@@ -26,7 +26,7 @@
 </head>
 <body class="min-h-dvh">
     {{-- Sidebar (desktop ≥ 1024 px) --}}
-    <aside class="fixed inset-y-0 left-0 z-30 hidden w-[248px] flex-col gap-1 bg-olive-700 px-4 py-6 text-white lg:flex">
+    <aside class="fixed inset-y-0 left-0 z-30 no-scrollbar hidden w-[248px] flex-col gap-1 overflow-y-auto bg-olive-700 px-4 py-6 text-white lg:flex">
         <a href="{{ route('dashboard') }}" class="flex items-center gap-2.5 px-2 pb-4 text-[22px] font-extrabold">
             <x-icon name="leaf" class="size-6 text-olive-200" /> {{ config('app.name') }}
         </a>
@@ -40,7 +40,7 @@
             <x-icon name="chevron-right" class="size-4 text-white/60" />
         </a>
 
-        <button type="button" data-open="add-item" class="relative mb-4 flex h-12 w-full items-center justify-center rounded-full bg-olive-200 px-12 text-sm font-extrabold text-olive-700 hover:bg-olive-300">
+        <button type="button" data-open="add-item" class="relative mb-4 flex h-12 w-full shrink-0 items-center justify-center rounded-full bg-olive-200 px-12 text-sm font-extrabold text-olive-700 hover:bg-olive-300">
             <x-icon name="plus" class="absolute left-5 size-4" /> Tambah bahan
         </button>
 
