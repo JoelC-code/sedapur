@@ -39,6 +39,16 @@ class MealPlanService
     }
 
     /**
+     * Bahan yang segera kedaluwarsa (0-3 hari lagi). Yang sudah lewat tidak dihitung, sama seperti di Beranda.
+     *
+     * @param  list<array<string, mixed>>  $fridgeItems
+     */
+    public function expiringCount(array $fridgeItems): int
+    {
+        return collect($fridgeItems)->whereNotNull('sisa_hari')->whereBetween('sisa_hari', [0, 3])->count();
+    }
+
+    /**
      * Ambil rencana menu satu minggu untuk rumah aktif, atau null bila belum dibuat.
      *
      * @return array<string, mixed>|null
@@ -113,15 +123,10 @@ class MealPlanService
             ]);
         }
 
-        $expiringCount = count(array_filter(
-            $fridgeItems,
-            fn (array $item): bool => ($item['sisa_hari'] ?? null) !== null && (int) $item['sisa_hari'] <= 3,
-        ));
-
         $planRow = $this->supabase->insert($accessToken, 'meal_plans', [
             'household_id' => $householdId,
             'week_start' => $monday->toDateString(),
-            'expiring_count' => $expiringCount,
+            'expiring_count' => $this->expiringCount($fridgeItems),
         ], 'id');
 
         $planId = (int) ($planRow['id'] ?? 0);

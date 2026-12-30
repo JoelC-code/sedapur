@@ -47,7 +47,7 @@
                     <span>{{ $plan['dibuat_label'] }} · rata-rata {{ D::number($plan['rata_kalori']) }} kkal/hari</span>
                 </p>
             @else
-                <p class="mt-1 text-xs text-muted">Belum ada jadwal makan untuk minggu ini.</p>
+                <p class="mt-1 text-xs text-muted">Belum ada jadwal makan untuk tanggal ini.</p>
             @endif
         </div>
 
@@ -97,7 +97,7 @@
                     @csrf
                     <input type="hidden" name="week_start" value="{{ $weekParam }}">
                     <button class="btn-primary" data-loading-label="Menyusun menu 7 hari…">
-                        <x-icon name="sparkles" class="size-4" /> Buat menu minggu ini dengan AI
+                        <x-icon name="sparkles" class="size-4" /> Buat menu 7 hari dengan AI
                     </button>
                 </form>
             @else

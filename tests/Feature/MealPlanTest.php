@@ -37,6 +37,8 @@ it('shows the empty weekly menu state and week navigation when no plan exists ye
                 'status' => 'tersedia',
                 'added_by' => null,
             ],
+            // Sudah lewat: tetap tersedia, tapi bukan "segera kedaluwarsa".
+            ['id' => 2, 'name' => 'Tahu', 'category' => 'protein', 'quantity' => 1, 'unit' => 'pack', 'weight_grams' => null, 'price' => null, 'purchased_at' => null, 'input_source' => 'manual', 'added_by' => null, 'expires_at' => '2026-12-01', 'status' => 'tersedia'],
         ]),
         'test.supabase.co/rest/v1/meal_plans*' => Http::response([]),
     ]);
@@ -45,7 +47,7 @@ it('shows the empty weekly menu state and week navigation when no plan exists ye
         ->get('/menu')
         ->assertOk()
         ->assertSee('Susun menu 7 hari dari isi kulkasmu')
-        ->assertSee('1 bahan tersedia di kulkas · 1 bahan segera kedaluwarsa')
+        ->assertSee('2 bahan tersedia di kulkas · 1 bahan segera kedaluwarsa')
         ->assertSee('minggu=2026-11-23', false)
         ->assertSee('minggu=2026-12-07', false);
 });
@@ -263,7 +265,7 @@ it('syncs newly missing weekly menu ingredients into the shopping list on demand
         ->from(route('shopping.index'))
         ->post('/menu/belanja')
         ->assertRedirect(route('shopping.index'))
-        ->assertSessionHas('status', '3 bahan dari menu minggu ini yang belum ada di kulkas ditambahkan ke daftar belanja.');
+        ->assertSessionHas('status', '3 bahan menu yang belum ada di kulkas ditambahkan ke daftar belanja.');
 
     // Resep 101 dijadwalkan 2 kali; satuan berbeda tetap baris sendiri; gula pasir bumbu dasar.
     Http::assertSent(fn (Request $request) => $request->method() === 'POST'

@@ -38,11 +38,6 @@ class MealPlanController extends Controller
             [$plan, $loadFailed] = [null, true];
         }
 
-        $expiringCount = count(array_filter(
-            $fridgeItems,
-            fn (array $item): bool => ($item['sisa_hari'] ?? null) !== null && (int) $item['sisa_hari'] <= 3,
-        ));
-
         $todayOffset = $weekStart->isSameDay(Carbon::today('Asia/Jakarta')->startOfWeek(Carbon::MONDAY))
             ? (int) $weekStart->diffInDays(Carbon::today('Asia/Jakarta'))
             : 0;
@@ -59,7 +54,7 @@ class MealPlanController extends Controller
             'nextWeek' => $weekStart->copy()->addWeek()->toDateString(),
             'dayIndex' => $dayIndex,
             'fridgeCount' => count($fridgeItems),
-            'expiringCount' => $expiringCount,
+            'expiringCount' => $this->mealPlans->expiringCount($fridgeItems),
             'loadFailed' => $loadFailed,
         ]);
     }
@@ -109,12 +104,12 @@ class MealPlanController extends Controller
 
         if ($added === null) {
             return redirect()->route('menu.index', ['minggu' => $weekStart->toDateString()])
-                ->with('status', 'Susun menu minggu ini dulu sebelum menyinkronkan bahan ke daftar belanja.');
+                ->with('status', 'Susun menu 7 hari dulu sebelum menyinkronkan bahan ke daftar belanja.');
         }
 
         $message = $added > 0
-            ? "{$added} bahan dari menu minggu ini yang belum ada di kulkas ditambahkan ke daftar belanja."
-            : 'Semua bahan menu minggu ini sudah ada di kulkas atau sudah tercatat di daftar belanja.';
+            ? "{$added} bahan menu yang belum ada di kulkas ditambahkan ke daftar belanja."
+            : 'Semua bahan menu sudah ada di kulkas atau sudah tercatat di daftar belanja.';
 
         return back()->with('status', $message);
     }
