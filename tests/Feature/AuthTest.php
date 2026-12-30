@@ -273,3 +273,12 @@ it('does not reuse a saved recovery token for a different reset link', function 
 
     Http::assertNotSent(fn (Request $request) => str_ends_with($request->url(), '/auth/v1/user'));
 });
+
+it('uses Indonesian messages for rules without their own message', function () {
+    Http::fake();
+
+    $this->post('/masuk', ['email' => str_repeat('a', 250).'@contoh.com', 'password' => str_repeat('x', 73)])
+        ->assertSessionHasErrors(['email' => 'Email maksimal 255 karakter.', 'password' => 'Kata sandi maksimal 72 karakter.']);
+
+    Http::assertNothingSent();
+});
