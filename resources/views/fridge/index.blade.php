@@ -13,7 +13,7 @@
                     <input name="q" value="{{ request('q') }}" class="input h-11 pl-10" placeholder="Cari bahan">
                     @foreach (array_filter(['status' => $status, 'kategori' => $kategori, 'kulkas' => $fridgeId]) as $name => $value)<input type="hidden" name="{{ $name }}" value="{{ $value }}">@endforeach
                 </form>
-                <button type="button" data-open="add-item" data-realtime-part="add-button" class="btn-primary btn-sm hidden lg:inline-flex disabled:cursor-not-allowed disabled:opacity-50" @disabled($capacity['remaining'] === 0)><x-icon name="plus" class="size-4" /> Tambah bahan</button>
+                <button type="button" data-open="add-item" data-realtime-part="add-button" class="btn-primary btn-sm hidden lg:inline-flex disabled:cursor-not-allowed disabled:opacity-50" @disabled(! $fridges && $capacity['remaining'] === 0)><x-icon name="plus" class="size-4" /> Tambah bahan</button>
             </x-page-header>
 
             @php

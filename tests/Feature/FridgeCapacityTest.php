@@ -254,3 +254,36 @@ it('shows members the capacity the owner just changed instead of the one in thei
         ->assertSee('0/80')
         ->assertDontSee('0/50');
 });
+
+it('lets members add to a fridge with room even when the total of all fridges is full', function () {
+    Http::fake([
+        'test.supabase.co/rest/v1/households*' => Http::response([[
+            'fridge_capacity' => 50,
+            'fridges' => [['id' => 7, 'capacity' => 2], ['id' => 8, 'capacity' => 1]],
+            'food_items' => array_fill(0, 3, ['status' => 'tersedia', 'fridge_id' => null]),
+        ]]),
+        'test.supabase.co/rest/v1/fridges*' => Http::response([['id' => 7, 'name' => 'Kulkas lt1', 'capacity' => 2], ['id' => 8, 'name' => 'Kulkas baru', 'capacity' => 1]]),
+        '*' => Http::response([]),
+    ]);
+
+    $this->withSession(supabaseSession())->get('/kulkas')
+        ->assertOk()
+        ->assertSee('Terpakai 3/3 bahan')
+        ->assertDontSee(' disabled>', false);
+
+    $this->withSession(supabaseSession())->get('/items/manual?kulkas=8')
+        ->assertOk()
+        ->assertSeeInOrder(['Kulkas baru', 'terpakai', '0/1', 'Dapat dimasukkan maks. 1 bahan'])
+        ->assertDontSee(' disabled>', false);
+});
+
+it('disables adding when a household without fridges is full', function (string $url) {
+    Http::fake([
+        'test.supabase.co/rest/v1/households*' => Http::response([['fridge_capacity' => 1, 'fridges' => [], 'food_items' => [['status' => 'tersedia', 'fridge_id' => null]]]]),
+        '*' => Http::response([]),
+    ]);
+
+    $this->withSession(supabaseSession())->get($url)
+        ->assertOk()
+        ->assertSee(' disabled>', false);
+})->with(['/kulkas?status=dimasak', '/items/manual']);

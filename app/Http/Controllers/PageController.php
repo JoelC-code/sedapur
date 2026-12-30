@@ -84,6 +84,9 @@ class PageController extends Controller
             'units' => FoodItemService::UNITS,
             'shelfDays' => FoodItemService::SHELF_DAYS,
             'capacity' => ['used' => $cap['used'], 'max' => $cap['capacity'], 'remaining' => $cap['remaining']],
+            'fridgeCapacities' => $fridges === [] ? [] : rescue(fn () => app(FoodItemService::class)->fridgeCapacities(
+                (string) SupabaseSession::accessToken(), (int) SupabaseSession::household()['id'],
+            ), [], false),
             'fridges' => $fridges,
         ]);
     }

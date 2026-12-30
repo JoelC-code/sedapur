@@ -2,6 +2,7 @@
     $editing = $item !== null;
     $today = now('Asia/Jakarta')->toDateString();
     $category = old('category', $item['kategori'] ?? 'lainnya');
+    $selectedFridge = empty($fridges) ? '' : (string) old('fridge_id', $editing ? ($item['fridge_id'] ?? '') : (collect($fridges)->firstWhere('id', request('kulkas') ?? session('last_fridge_id')) ?? $fridges[0])['id']);
 @endphp
 <x-layouts.app :title="$editing ? 'Ubah bahan' : 'Input manual'" active="fridge.index" bare>
     <x-page-header :title="$editing ? 'Ubah bahan' : 'Input manual'" :back="$editing ? route('fridge.show', $item['id']) : route('fridge.index')" />
@@ -10,17 +11,9 @@
         <div class="mb-4">@include('partials.status')</div>
     @endif
 
-    @if (! $editing && isset($capacity))
-        @if ($capacity['remaining'] === 0)
-            <p role="alert" class="mb-4 rounded-2xl bg-danger-soft px-4 py-3 text-xs font-semibold text-danger">
-                Kapasitas kulkas sudah penuh ({{ $capacity['used'] }}/{{ $capacity['max'] }} bahan). Masak, habiskan, atau keluarkan bahan lama terlebih dahulu.
-            </p>
-        @else
-            <p class="mb-4 rounded-2xl bg-sand px-4 py-2.5 text-xs text-muted">
-                Kapasitas kulkas terpakai <b class="text-ink">{{ $capacity['used'] }}/{{ $capacity['max'] }}</b> · tersisa <b class="text-olive-700">{{ $capacity['remaining'] }} bahan</b>
-            </p>
-        @endif
-    @endif
+    @unless ($editing)
+        <div class="mb-4">@include('partials.capacity-bar')</div>
+    @endunless
 
     <form method="POST" action="{{ $editing ? route('fridge.update', $item['id']) : route('fridge.store') }}" class="space-y-4 lg:max-w-2xl" @unless ($editing) data-shelf-life @endunless>
         @csrf
@@ -81,13 +74,12 @@
                 @error('expires_at') <p class="mt-1.5 text-xs font-medium text-danger">{{ $message }}</p> @enderror
             </div>
             @if (! empty($fridges))
-                @php $selectedFridge = (string) old('fridge_id', $editing ? ($item['fridge_id'] ?? '') : (collect($fridges)->firstWhere('id', request('kulkas') ?? session('last_fridge_id')) ?? $fridges[0])['id']); @endphp
                 <div>
                     <label class="label" for="fridge_id">Simpan di</label>
-                    <select id="fridge_id" name="fridge_id" class="input">
+                    <select id="fridge_id" name="fridge_id" data-capacity-select class="input">
                         <option value="">Belum dipilih</option>
                         @foreach ($fridges as $fridge)
-                            <option value="{{ $fridge['id'] }}" @selected($selectedFridge === (string) $fridge['id'])>{{ $fridge['name'] }}</option>
+                            <option value="{{ $fridge['id'] }}" @selected($selectedFridge === (string) $fridge['id']) data-capacity='@json($fridgeCapacities[$fridge['id']] ?? null)'>{{ $fridge['name'] }}</option>
                         @endforeach
                     </select>
                     @error('fridge_id') <p class="mt-1.5 text-xs font-medium text-danger">{{ $message }}</p> @enderror
@@ -102,6 +94,6 @@
             @endif
         </p>
 
-        <button class="btn-primary w-full lg:w-auto disabled:cursor-not-allowed disabled:opacity-50" @disabled(! $editing && isset($capacity) && $capacity['remaining'] === 0)>{{ $editing ? 'Simpan perubahan' : 'Tambah ke kulkas' }}</button>
+        <button class="btn-primary w-full lg:w-auto disabled:cursor-not-allowed disabled:opacity-50" @disabled(! $editing && empty($fridges) && $capacity['remaining'] === 0)>{{ $editing ? 'Simpan perubahan' : 'Tambah ke kulkas' }}</button>
     </form>
 </x-layouts.app>
