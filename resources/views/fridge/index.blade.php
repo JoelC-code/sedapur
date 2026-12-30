@@ -11,6 +11,7 @@
                 <form class="relative hidden w-72 lg:block">
                     <x-icon name="search" class="absolute top-1/2 left-4 size-4 -translate-y-1/2 text-muted" />
                     <input name="q" value="{{ request('q') }}" class="input h-11 pl-10" placeholder="Cari bahan">
+                    @foreach (array_filter(['status' => $status, 'kategori' => $kategori, 'kulkas' => $fridgeId]) as $name => $value)<input type="hidden" name="{{ $name }}" value="{{ $value }}">@endforeach
                 </form>
                 <button type="button" data-open="add-item" data-realtime-part="add-button" class="btn-primary btn-sm hidden lg:inline-flex disabled:cursor-not-allowed disabled:opacity-50" @disabled($capacity['remaining'] === 0)><x-icon name="plus" class="size-4" /> Tambah bahan</button>
             </x-page-header>
@@ -39,6 +40,7 @@
             <form class="relative mb-4 lg:hidden">
                 <x-icon name="search" class="absolute top-1/2 left-4 size-4 -translate-y-1/2 text-muted" />
                 <input name="q" value="{{ request('q') }}" class="input pl-10" placeholder="Cari bahan">
+                @foreach (array_filter(['status' => $status, 'kategori' => $kategori, 'kulkas' => $fridgeId]) as $name => $value)<input type="hidden" name="{{ $name }}" value="{{ $value }}">@endforeach
             </form>
 
             @if ($fridges)
@@ -60,9 +62,9 @@
             </div>
 
             <div class="no-scrollbar -mx-5 mt-3 flex gap-2 overflow-x-auto px-5 lg:mx-0 lg:flex-wrap lg:px-0">
-                <a href="{{ route('fridge.index', ['kulkas' => $fridgeId]) }}" class="{{ $kategori ? 'chip' : 'chip-active' }}">Semua</a>
+                <a href="{{ route('fridge.index', ['status' => $status, 'kulkas' => $fridgeId]) }}" class="{{ $kategori ? 'chip' : 'chip-active' }}">Semua</a>
                 @foreach ($categories as $key => $cat)
-                    <a href="{{ route('fridge.index', ['kategori' => $key, 'kulkas' => $fridgeId]) }}" class="{{ $kategori === $key ? 'chip-active' : 'chip' }}">{{ $cat['label'] }}</a>
+                    <a href="{{ route('fridge.index', ['status' => $status, 'kategori' => $key, 'kulkas' => $fridgeId]) }}" class="{{ $kategori === $key ? 'chip-active' : 'chip' }}">{{ $cat['label'] }}</a>
                 @endforeach
             </div>
 

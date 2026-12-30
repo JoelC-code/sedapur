@@ -280,3 +280,16 @@ it('falls back to an existing fridge when the last opened one is gone', function
         ->assertOk()
         ->assertSee('<option value="7" selected', false);
 });
+
+it('keeps the chosen tab, category and fridge when searching or picking a category', function () {
+    Http::fake([
+        'test.supabase.co/rest/v1/fridges*' => Http::response([['id' => 8, 'name' => 'Freezer', 'capacity' => 20]]),
+        '*' => Http::response([]),
+    ]);
+
+    $this->withSession(supabaseSession())->get('/kulkas?status=dibuang&kategori=sayur&kulkas=8')
+        ->assertOk()
+        ->assertSee('<input type="hidden" name="status" value="dibuang"><input type="hidden" name="kategori" value="sayur"><input type="hidden" name="kulkas" value="8">', false)
+        ->assertSee(route('fridge.index', ['status' => 'dibuang', 'kategori' => 'buah', 'kulkas' => 8]))
+        ->assertSee(route('fridge.index', ['status' => 'dibuang', 'kulkas' => 8]));
+});
