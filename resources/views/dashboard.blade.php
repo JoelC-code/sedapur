@@ -2,7 +2,7 @@
 <x-layouts.app title="Beranda" active="dashboard">
     {{-- Header --}}
     <header class="mb-5 flex items-center gap-3 lg:-mx-8 lg:mb-7 lg:h-[76px] lg:gap-4 lg:border-b lg:border-line lg:px-8">
-        <span class="grid size-11 place-items-center rounded-full bg-olive-700 text-lg font-extrabold text-white lg:hidden">{{ mb_substr($user['nama'], 0, 1) }}</span>
+        <span class="grid size-11 place-items-center rounded-full {{ collect($household['members'])->firstWhere('is_self', true)['warna'] ?? 'bg-olive-700' }} text-lg font-extrabold text-white lg:hidden">{{ mb_substr($user['nama'], 0, 1) }}</span>
         <div class="min-w-0 flex-1">
             <a href="{{ route('household.settings') }}" class="flex items-center gap-1 text-xs text-muted lg:hidden">{{ $household['nama'] }} <x-icon name="chevron-right" class="size-3" /></a>
             <h1 class="text-xl font-extrabold lg:text-[22px]">Halo, {{ $user['panggilan'] }}</h1>
@@ -23,7 +23,7 @@
     <div class="grid grid-cols-1 gap-5 lg:grid-cols-[1fr_340px]">
         <div class="space-y-5">
             {{-- Statistik --}}
-            <div class="grid grid-cols-3 gap-2.5 lg:grid-cols-4 lg:gap-3">
+            <div class="grid grid-cols-3 gap-2.5 lg:grid-cols-2 lg:gap-3 xl:grid-cols-4">
                 @foreach ([
                     ['box', $stats['total'].'/'.$stats['kapasitas'], 'Kapasitas kulkas', ''],
                     ['clock', $stats['segera'], 'Segera kedaluwarsa', 'text-warn'],
@@ -36,7 +36,7 @@
                             <span class="lg:hidden">{{ $s[1] }}</span>
                             <span class="hidden lg:inline">{{ $s[0] === 'receipt' ? D::rupiah($waste['terbuang']) : $s[1] }}</span>
                         </p>
-                        <p class="stat-label">{{ $s[2] }}</p>
+                        <p class="stat-label max-lg:tracking-normal max-lg:normal-case">{{ $s[2] }}</p>
                     </div>
                 @endforeach
             </div>
@@ -123,7 +123,7 @@
                 <h2 class="mb-2 font-bold">Lainnya</h2>
                 <div class="grid grid-cols-2 gap-3">
                     @foreach ([
-                        ['nutrition.index', 'flame', 'Gizi & kalori', D::number($nutrition['konsumsi']['hari_ini']).' kkal hari ini', 'text-brand'],
+                        ['nutrition.index', 'flame', 'Gizi & kalori', D::number($consumption['hari_ini']).' kkal hari ini', 'text-brand'],
                         ['waste.index', 'chart', 'Food waste', D::rupiah($waste['terbuang']).' bulan ini', 'text-danger'],
                         ['activity.index', 'history', 'Riwayat', $activitySummary, 'text-olive-700'],
                         ['household.settings', 'users', 'Rumah', count($household['members']).' anggota', 'text-info'],

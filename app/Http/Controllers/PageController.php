@@ -56,7 +56,7 @@ class PageController extends Controller
             'waste' => $waste,
             'aiSummary' => app(WasteSummaryService::class)->forCurrentHousehold(waitForAi: false),
             'todayMenu' => $this->todayMenu(),
-            'nutrition' => $this->nutritionSummary(),
+            'consumption' => $this->consumptionSummary(),
             'activities' => $activities,
             'activitySummary' => $recentCount > 0 ? $recentCount.' aktivitas terbaru' : 'Lihat aktivitas kulkas',
         ]);
@@ -179,18 +179,26 @@ class PageController extends Controller
     }
 
     /**
-     * Gizi untuk /gizi dan dashboard. Konsumsi saya dari Supabase; bila gagal, angka nol.
+     * Konsumsi saya dari Supabase; bila gagal, angka nol.
+     *
+     * @return array<string, mixed>
+     */
+    private function consumptionSummary(): array
+    {
+        try {
+            return app(ConsumptionService::class)->summary((string) SupabaseSession::accessToken(), (string) SupabaseSession::user()['id']);
+        } catch (SupabaseException) {
+            return ['hari_ini' => 0, 'target' => ConsumptionService::DAILY_TARGET_KCAL, 'protein' => 0, 'karbo' => 0, 'lemak' => 0, 'minggu' => array_map(fn (int $ago): array => [now('Asia/Jakarta')->subDays($ago)->translatedFormat('D'), 0], range(6, 0)), 'rata_rata' => 0, 'log' => []];
+        }
+    }
+
+    /**
+     * Gizi untuk /gizi: konsumsi saya dan isi kulkas.
      *
      * @return array{konsumsi: array<string, mixed>, kulkas: array<string, mixed>}
      */
     private function nutritionSummary(): array
     {
-        try {
-            $consumption = app(ConsumptionService::class)->summary((string) SupabaseSession::accessToken(), (string) SupabaseSession::user()['id']);
-        } catch (SupabaseException) {
-            $consumption = ['hari_ini' => 0, 'target' => ConsumptionService::DAILY_TARGET_KCAL, 'protein' => 0, 'karbo' => 0, 'lemak' => 0, 'minggu' => array_map(fn (int $ago): array => [now('Asia/Jakarta')->subDays($ago)->translatedFormat('D'), 0], range(6, 0)), 'rata_rata' => 0, 'log' => []];
-        }
-
         try {
             $fridge = app(FridgeNutritionService::class)->summary(
                 (string) SupabaseSession::accessToken(),
@@ -201,7 +209,7 @@ class PageController extends Controller
             $fridge = app(FridgeNutritionService::class)->empty();
         }
 
-        return ['konsumsi' => $consumption, 'kulkas' => $fridge];
+        return ['konsumsi' => $this->consumptionSummary(), 'kulkas' => $fridge];
     }
 
     /**
