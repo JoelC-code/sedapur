@@ -273,7 +273,7 @@ it('lets the owner change the capacity of one fridge and forbids members', funct
         && $request->data() === ['capacity' => 25]);
 
     $this->withSession(supabaseSession())->from('/rumah')->patch('/rumah/kulkas/7', ['capacity' => '0'])
-        ->assertSessionHasErrors(['capacity' => 'Kapasitas minimal 1 bahan.']);
+        ->assertSessionHasErrorsIn('fridge', ['capacity' => 'Kapasitas minimal 1 bahan.']);
 
     $this->withSession(supabaseSession(['id' => 1, 'name' => 'Kos Melati', 'invite_code' => null, 'role' => 'member']))
         ->patch('/rumah/kulkas/7', ['capacity' => '25'])->assertForbidden();
@@ -303,4 +303,51 @@ it('shows a rejected profile name inside the profile dialog, not on the fridge f
         ->assertOk()
         ->assertSeeInOrder(['id="edit-profile"', 'data-auto-open', 'text-danger', 'Simpan'], false)
         ->assertViewHas('errors', fn ($errors) => $errors->profile->has('name') && $errors->isEmpty());
+});
+
+it('shows a rejected fridge capacity under the fridge list, not in the add form', function () {
+    Http::fake([
+        'test.supabase.co/rest/v1/household_members*' => Http::response([]),
+        'test.supabase.co/rest/v1/profiles*' => Http::response([['email_reminders' => true]]),
+        'test.supabase.co/rest/v1/fridges*' => Http::response([['id' => 7, 'name' => 'Freezer', 'capacity' => 30]]),
+    ]);
+
+    $this->withSession(supabaseSession())->from('/rumah')->followingRedirects()
+        ->patch('/rumah/kulkas/7', ['capacity' => '2000'])
+        ->assertOk()
+        ->assertSeeInOrder(['Kapasitas Freezer', 'Kapasitas maksimal 1.000 bahan.', 'Nama kulkas baru', 'value="50"'], false)
+        ->assertDontSee('value="2000"', false);
+});
+
+it('reopens the profile dialog with the typed name when Supabase fails', function () {
+    Http::fake([
+        'test.supabase.co/rest/v1/household_members*' => Http::response([]),
+        'test.supabase.co/rest/v1/profiles*' => fn (Request $request) => $request->method() === 'PATCH'
+            ? Http::response(['message' => 'down'], 500)
+            : Http::response([['email_reminders' => true]]),
+        'test.supabase.co/rest/v1/fridges*' => Http::response([]),
+    ]);
+
+    $response = $this->withSession(supabaseSession())->from('/rumah')->followingRedirects()
+        ->patch('/rumah/profil', ['name' => 'Nama Baru'])
+        ->assertOk()
+        ->assertSeeInOrder(['data-auto-open', 'value="Nama Baru"', 'Nama profil belum bisa diperbarui. Coba lagi sebentar.'], false);
+
+    // Nama profil tidak ikut mengisi kolom "Nama kulkas".
+    expect(substr_count($response->getContent(), 'value="Nama Baru"'))->toBe(1);
+});
+
+it('gives the profile avatar the same colour as in the member list', function () {
+    Http::fake([
+        'test.supabase.co/rest/v1/household_members*' => Http::response([
+            ['user_id' => '00000000-0000-4000-8000-00000000000b', 'role' => 'owner', 'joined_at' => '2026-11-12T08:00:00+00:00', 'profiles' => ['full_name' => 'Rina']],
+            ['user_id' => '00000000-0000-4000-8000-00000000000a', 'role' => 'member', 'joined_at' => '2026-11-13T02:00:00+00:00', 'profiles' => ['full_name' => 'Hans Vere Liem']],
+        ]),
+        'test.supabase.co/rest/v1/profiles*' => Http::response([['email_reminders' => true]]),
+        'test.supabase.co/rest/v1/fridges*' => Http::response([]),
+    ]);
+
+    $this->withSession(supabaseSession())->get('/rumah')
+        ->assertOk()
+        ->assertSee('size-[52px] place-items-center rounded-full bg-info', false);
 });

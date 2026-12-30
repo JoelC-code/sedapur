@@ -7,6 +7,9 @@ use Illuminate\Foundation\Http\FormRequest;
 
 class UpdateFridgeRequest extends FormRequest
 {
+    /** Form Tambah kulkas di halaman yang sama juga punya kolom "capacity". */
+    protected $errorBag = 'fridge';
+
     public function authorize(): bool
     {
         return (SupabaseSession::household()['role'] ?? null) === 'owner';

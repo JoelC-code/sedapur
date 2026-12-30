@@ -8,7 +8,7 @@
     <div class="grid grid-cols-1 gap-4 lg:grid-cols-2 lg:items-start">
         <div class="space-y-4">
             <section class="card-sand flex items-center gap-3">
-                <span class="grid size-[52px] place-items-center rounded-full bg-olive-700 text-lg font-extrabold text-white">{{ mb_substr($user['nama'], 0, 1) }}</span>
+                <span class="grid size-[52px] place-items-center rounded-full {{ collect($household['members'])->firstWhere('is_self', true)['warna'] ?? 'bg-olive-700' }} text-lg font-extrabold text-white">{{ mb_substr($user['nama'], 0, 1) }}</span>
                 <div class="min-w-0 flex-1">
                     <p class="font-bold">{{ $user['nama'] }}</p>
                     <p class="text-xs text-muted">{{ $user['email'] }}</p>
@@ -106,7 +106,7 @@
                                     <form method="POST" action="{{ route('household.fridges.update', $fridge['id']) }}" class="flex items-center gap-1.5">
                                         @csrf
                                         @method('PATCH')
-                                        <input name="capacity" type="number" min="1" max="1000" step="1" inputmode="numeric" value="{{ $fridge['capacity'] }}"
+                                        <input name="capacity" type="number" min="1" max="1000" step="1" inputmode="numeric" required value="{{ $fridge['capacity'] }}"
                                                aria-label="Kapasitas {{ $fridge['name'] }}" class="input h-9 w-20 px-2 text-center">
                                         <button class="btn-soft btn-sm">Simpan</button>
                                     </form>
@@ -123,12 +123,13 @@
                             </li>
                         @endforeach
                     </ul>
+                    @error('capacity', 'fridge') <p class="mt-1.5 text-xs font-medium text-danger">{{ $message }}</p> @enderror
                 @endif
                 @if ($user['role'] === 'owner')
                     <form method="POST" action="{{ route('household.fridges.store') }}" class="mt-3 flex items-center gap-2">
                         @csrf
                         <input name="name" value="{{ $errors->profile->any() ? '' : old('name') }}" maxlength="40" required placeholder="Nama kulkas, mis. Freezer" aria-label="Nama kulkas baru" class="input h-10 min-w-0 flex-1">
-                        <input name="capacity" type="number" min="1" max="1000" step="1" inputmode="numeric" required value="{{ old('capacity', 50) }}"
+                        <input name="capacity" type="number" min="1" max="1000" step="1" inputmode="numeric" required value="{{ $errors->fridge->any() ? 50 : old('capacity', 50) }}"
                                aria-label="Kapasitas kulkas baru" class="input h-10 w-20 px-2 text-center">
                         <button class="btn-primary btn-sm shrink-0">Tambah</button>
                     </form>

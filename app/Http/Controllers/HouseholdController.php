@@ -150,11 +150,11 @@ class HouseholdController extends Controller
                 'id' => "eq.{$userId}",
             ], ['full_name' => $name]);
         } catch (SupabaseException) {
-            return back()->withInput()->with('status', 'Nama profil belum bisa diperbarui. Coba lagi sebentar.');
+            return back()->withInput()->withErrors(['name' => 'Nama profil belum bisa diperbarui. Coba lagi sebentar.'], 'profile');
         }
 
         if ($updated === 0) {
-            return back()->withInput()->with('status', 'Nama profil belum bisa diperbarui.');
+            return back()->withInput()->withErrors(['name' => 'Nama profil belum bisa diperbarui.'], 'profile');
         }
 
         try {
