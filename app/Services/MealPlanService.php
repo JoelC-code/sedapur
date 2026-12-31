@@ -110,6 +110,13 @@ class MealPlanService
         if (isset($existing[0]['id'])) {
             $oldPlanId = (int) $existing[0]['id'];
 
+            // Belanja menu lama yang belum dibeli ikut hilang; yang sudah dicentang dan yang ditulis anggota tetap.
+            $this->supabase->delete($accessToken, 'shopping_list_items', [
+                'household_id' => "eq.{$householdId}",
+                'meal_plan_id' => "eq.{$oldPlanId}",
+                'is_checked' => 'eq.false',
+            ]);
+
             // Hapus resep lama dari menu minggu ini yang belum disimpan user agar daftar resep tidak menumpuk.
             $this->supabase->delete($accessToken, 'recipes', [
                 'household_id' => "eq.{$householdId}",
@@ -203,7 +210,10 @@ class MealPlanService
         $this->supabase->insertMany($accessToken, 'meal_plan_items', $mealItemPayloads, 'id');
 
         // Resep yang dijadwalkan 3 kali butuh bahannya 3 kali; resep yang tidak dijadwalkan tidak dibeli.
-        $timesByIndex = array_count_values(array_column($generated['schedule'], 'recipe_index'));
+        // Hari yang sudah lewat tidak dimasak lagi, jadi bahannya tidak dibeli.
+        $today = Carbon::today('Asia/Jakarta');
+        $upcoming = array_filter($generated['schedule'], fn (array $slot): bool => $monday->copy()->addDays($slot['day_offset'])->gte($today));
+        $timesByIndex = array_count_values(array_column($upcoming, 'recipe_index'));
         $allIngredients = [];
         foreach ($generated['recipes'] as $idx => $recipe) {
             foreach ($recipe['ingredients'] as $ingredient) {
@@ -211,7 +221,7 @@ class MealPlanService
             }
         }
 
-        $shoppingAdded = $this->syncIngredientsToShoppingList($accessToken, $householdId, $allIngredients, $fridgeItems);
+        $shoppingAdded = $this->syncIngredientsToShoppingList($accessToken, $householdId, $planId, $allIngredients, $fridgeItems);
 
         return [
             'plan_id' => $planId,
@@ -231,7 +241,7 @@ class MealPlanService
         $monday = $weekStart->copy()->startOfDay()->startOfWeek(Carbon::MONDAY);
 
         $plans = $this->supabase->select($accessToken, 'meal_plans', [
-            'select' => 'id,meal_plan_items(recipe_id)',
+            'select' => 'id,meal_plan_items(recipe_id,meal_date)',
             'household_id' => "eq.{$householdId}",
             'week_start' => 'eq.'.$monday->toDateString(),
         ]);
@@ -240,9 +250,10 @@ class MealPlanService
             return null;
         }
 
-        // Berapa kali tiap resep dijadwalkan minggu ini.
+        // Berapa kali tiap resep dijadwalkan mulai hari ini; hari yang sudah lewat tidak perlu dibeli bahannya.
+        $today = Carbon::today('Asia/Jakarta')->toDateString();
         $timesByRecipe = array_count_values(array_filter(array_map(
-            fn (array $item): int => (int) ($item['recipe_id'] ?? 0),
+            fn (array $item): int => (string) ($item['meal_date'] ?? '') >= $today ? (int) ($item['recipe_id'] ?? 0) : 0,
             is_array($plans[0]['meal_plan_items'] ?? null) ? $plans[0]['meal_plan_items'] : [],
         )));
 
@@ -261,7 +272,7 @@ class MealPlanService
             $ingredientRows,
         );
 
-        return $this->syncIngredientsToShoppingList($accessToken, $householdId, $ingredients, $fridgeItems);
+        return $this->syncIngredientsToShoppingList($accessToken, $householdId, (int) $plans[0]['id'], $ingredients, $fridgeItems);
     }
 
     /**
@@ -274,7 +285,7 @@ class MealPlanService
      * @param  list<array<string, mixed>>  $ingredients
      * @param  list<array<string, mixed>>  $fridgeItems
      */
-    private function syncIngredientsToShoppingList(string $accessToken, int $householdId, array $ingredients, array $fridgeItems): int
+    private function syncIngredientsToShoppingList(string $accessToken, int $householdId, int $planId, array $ingredients, array $fridgeItems): int
     {
         $needed = [];
 
@@ -323,6 +334,7 @@ class MealPlanService
                 'name' => $item['name'],
                 'quantity' => $shortfall,
                 'unit' => $item['unit'],
+                'meal_plan_id' => $planId,
             ];
         }
 

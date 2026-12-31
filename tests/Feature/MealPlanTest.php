@@ -202,8 +202,8 @@ it('generates a 7-day meal plan with Gemini and auto-adds missing ingredients to
         && count($request->data()) === 21
         && $request->data()[0]['priority_ingredients'] === ['Bayam segar']);
 
-    // 21 slot: r1 dijadwalkan 11 kali, r2 10 kali (2 dari Gemini, sisanya diisi bergantian).
-    // Bayam: butuh 11 ikat, kulkas punya 2 -> beli 9. Wortel sudah di daftar belanja, Garam bumbu dasar -> dilewati.
+    // 21 slot diisi bergantian; hari ini Kamis, jadi yang dibeli hanya 12 slot sisanya: r1 6 kali, r2 6 kali.
+    // Bayam: butuh 6 ikat, kulkas punya 2 -> beli 4. Wortel sudah di daftar belanja, Garam bumbu dasar -> dilewati.
     Http::assertSent(function (Request $request): bool {
         if ($request->method() !== 'POST' || ! str_contains($request->url(), '/rest/v1/shopping_list_items')) {
             return false;
@@ -211,8 +211,83 @@ it('generates a 7-day meal plan with Gemini and auto-adds missing ingredients to
 
         $rows = array_map(fn (array $row): string => "{$row['name']} {$row['quantity']} {$row['unit']}", $request->data());
 
-        return $rows === ['Bayam 9 ikat', 'Telur ayam 22 butir', 'Daun bawang 21 ikat', 'Tahu putih 40 buah'];
+        return $rows === ['Bayam 4 ikat', 'Telur ayam 12 butir', 'Daun bawang 12 ikat', 'Tahu putih 24 buah']
+            && array_unique(array_column($request->data(), 'meal_plan_id')) === [77];
     });
+});
+
+function fakeSimpleMenu(array $existingPlans = []): void
+{
+    Http::fake([
+        'generativelanguage.googleapis.com/*' => Http::response(['candidates' => [['content' => ['parts' => [['text' => json_encode([
+            'recipes' => [[
+                'key' => 'r1', 'name' => 'Tumis bayam', 'description' => '', 'servings' => 1, 'cook_minutes' => 10,
+                'calories_per_serving' => 100, 'protein_per_serving' => 3, 'carbs_per_serving' => 5, 'fat_per_serving' => 4,
+                'ingredients' => [['name' => 'Bayam', 'amount_text' => '1 ikat', 'quantity' => 1, 'unit' => 'ikat', 'grams' => 150]],
+                'steps' => ['Cuci.', 'Potong.', 'Tumis.'],
+            ]],
+            'schedule' => [],
+        ])]]]]]]),
+        'test.supabase.co/rest/v1/food_items*' => Http::response([
+            ['id' => 1, 'name' => 'Tomat', 'category' => 'sayur', 'quantity' => 2, 'initial_quantity' => 2, 'unit' => 'buah', 'weight_grams' => null, 'price' => null,
+                'purchased_at' => '2026-12-01', 'expires_at' => '2026-12-04', 'input_source' => 'manual', 'status' => 'tersedia', 'added_by' => null],
+        ]),
+        'test.supabase.co/rest/v1/meal_plans*' => fn (Request $request) => $request->method() === 'GET'
+            ? Http::response($existingPlans)
+            : Http::response([['id' => 77]]),
+        'test.supabase.co/rest/v1/recipes*' => Http::response([['id' => 101]]),
+        'test.supabase.co/rest/v1/shopping_list_items*' => fn (Request $request) => $request->method() === 'GET'
+            ? Http::response([])
+            : Http::response([['id' => 1]]),
+        'test.supabase.co/*' => Http::response([['id' => 1]]),
+    ]);
+}
+
+it('schedules expiring ingredients from today on, not on days that already passed', function (string $now, string $week, string $rule, bool $mentionsPastDays) {
+    Carbon::setTestNow($now);
+    fakeSimpleMenu();
+
+    $this->withSession(supabaseSession())->post('/menu/buat', ['week_start' => $week])->assertRedirect();
+
+    Http::assertSent(function (Request $request) use ($rule, $mentionsPastDays): bool {
+        if (! str_contains($request->url(), 'generativelanguage.googleapis.com')) {
+            return false;
+        }
+
+        $prompt = $request['contents'][0]['parts'][0]['text'];
+
+        return str_contains($prompt, $rule) && str_contains($prompt, 'sudah lewat') === $mentionsPastDays;
+    });
+})->with([
+    'Monday' => ['2026-11-30 12:00:00', '2026-11-30', 'pada day_offset 0 sampai 2 supaya', false],
+    'Thursday' => ['2026-12-03 12:00:00', '2026-11-30', 'pada day_offset 3 sampai 5 supaya', true],
+    'Sunday' => ['2026-12-06 12:00:00', '2026-11-30', 'pada day_offset 6 sampai 6 supaya', true],
+    'Monday 01:00 WIB, still Sunday in UTC' => ['2026-12-06 18:00:00', '2026-12-07', 'pada day_offset 0 sampai 2 supaya', false],
+    'Tuesday 01:00 WIB, still Monday in UTC' => ['2026-12-07 18:00:00', '2026-12-07', 'pada day_offset 1 sampai 3 supaya', true],
+    'next week' => ['2026-12-03 12:00:00', '2026-12-07', 'pada day_offset 0 sampai 2 supaya', false],
+]);
+
+it('removes the unbought shopping of the old menu before it is regenerated', function () {
+    fakeSimpleMenu([['id' => 55]]);
+
+    $this->withSession(supabaseSession())->post('/menu/buat', ['week_start' => '2026-11-30'])->assertRedirect();
+
+    $calls = Http::recorded(fn (Request $request) => in_array($request->method(), ['DELETE', 'POST'], true) && str_contains($request->url(), '/rest/v1/'))
+        ->map(fn (array $pair): string => $pair[0]->method().' '.urldecode(str($pair[0]->url())->after('/rest/v1/')))
+        ->values();
+    $deleteShopping = $calls->search(fn (string $call): bool => str_starts_with($call, 'DELETE shopping_list_items'));
+
+    expect($calls[$deleteShopping])->toContain('household_id=eq.1', 'meal_plan_id=eq.55', 'is_checked=eq.false')
+        ->and($deleteShopping)->toBe(0)
+        ->and($deleteShopping)->toBeLessThan($calls->search(fn (string $call): bool => str_starts_with($call, 'POST shopping_list_items')));
+});
+
+it('leaves the shopping list alone when a week gets its first menu', function () {
+    fakeSimpleMenu();
+
+    $this->withSession(supabaseSession())->post('/menu/buat', ['week_start' => '2026-11-30'])->assertRedirect();
+
+    Http::assertNotSent(fn (Request $request) => $request->method() === 'DELETE');
 });
 
 it('tells the user to retry and saves nothing when the Gemini menu is cut off', function () {
@@ -241,9 +316,10 @@ it('syncs newly missing weekly menu ingredients into the shopping list on demand
         'test.supabase.co/rest/v1/meal_plans*' => Http::response([[
             'id' => 77,
             'meal_plan_items' => [
-                ['recipe_id' => 101],
-                ['recipe_id' => 102],
-                ['recipe_id' => 101],
+                ['recipe_id' => 101, 'meal_date' => '2026-12-02'],
+                ['recipe_id' => 101, 'meal_date' => '2026-12-03'],
+                ['recipe_id' => 102, 'meal_date' => '2026-12-04'],
+                ['recipe_id' => 101, 'meal_date' => '2026-12-06'],
             ],
         ]]),
         'test.supabase.co/rest/v1/recipe_ingredients*' => Http::response([
@@ -267,7 +343,7 @@ it('syncs newly missing weekly menu ingredients into the shopping list on demand
         ->assertRedirect(route('shopping.index'))
         ->assertSessionHas('status', '3 bahan menu yang belum ada di kulkas ditambahkan ke daftar belanja.');
 
-    // Resep 101 dijadwalkan 2 kali; satuan berbeda tetap baris sendiri; gula pasir bumbu dasar.
+    // Resep 101 dijadwalkan 2 kali mulai hari ini (jadwal kemarin tidak dihitung); satuan berbeda tetap baris sendiri; gula pasir bumbu dasar.
     Http::assertSent(fn (Request $request) => $request->method() === 'POST'
         && str_contains($request->url(), '/rest/v1/shopping_list_items')
         && array_map(fn (array $row): string => "{$row['name']} {$row['quantity']} {$row['unit']}", $request->data())
