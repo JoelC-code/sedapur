@@ -49,7 +49,8 @@ class FatSecretService
      */
     public function searchNutrition(string $foodIngridientName): ?array
     {
-        $cacheKey = 'fatsecret:'.md5(mb_strtolower(trim($foodIngridientName)));
+        // Kunci baru: hasil di kunci lama (30 hari) dipilih dari satu kata yang cocok saja.
+        $cacheKey = 'fatsecret:all-words:'.md5(mb_strtolower(trim($foodIngridientName)));
         $cached = Cache::get($cacheKey);
 
         if (is_array($cached)) {
@@ -121,6 +122,11 @@ class FatSecretService
             $name = mb_strtolower($food['food_name'] ?? '');
             $nameWords = preg_split('/[\s,\-]+/', $name, -1, PREG_SPLIT_NO_EMPTY);
             $score = 0;
+
+            // Semua kata harus ada: "telur ayam" tidak boleh jatuh ke "Bubur Ayam".
+            if (array_diff($queryWords, $nameWords)) {
+                continue;
+            }
 
             if ($name === $query) {
                 $score += 100;                       // exact match

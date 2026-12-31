@@ -46,3 +46,19 @@ it('caches search results and misses but retries after a FatSecret error', funct
 
     Http::assertSentCount(4);
 });
+
+it('only accepts a food whose name has every searched word', function (string $search, ?string $expected) {
+    Cache::put('fatsecret_access_token', 'fake-token');
+
+    $food = fn (string $name): array => ['food_name' => $name, 'food_type' => 'Generic', 'food_description' => 'Per 100g - Calories: 100kcal | Fat: 1g | Carbs: 1g | Protein: 1g'];
+
+    Http::fake([
+        'platform.fatsecret.com/*' => Http::response(['foods' => ['food' => [$food('Bubur Ayam'), $food('Mie Ayam'), $food('Sate Ayam Madura')]]]),
+    ]);
+
+    expect((new FatSecretService)->searchNutrition($search)['name'] ?? null)->toBe($expected);
+})->with([
+    'one word in common' => ['Telur Ayam', null],
+    'every word, other order' => ['Ayam Sate', 'Sate Ayam Madura'],
+    'exact name' => ['Mie Ayam', 'Mie Ayam'],
+]);

@@ -44,6 +44,13 @@ it('maps a generic word to the common ingredient', function () {
     expect(app(TkpiService::class)->searchNutrition('telur')['calories'])->toBe(154.0);
 });
 
+it('finds chicken meat for "dada ayam", not a fried egg', function () {
+    addTkpiItem('Telur ayam, dadar, masakan', 251);
+    addTkpiItem('Ayam, daging, segar (Chicken, meat, fresh)', 298);
+
+    expect(app(TkpiService::class)->searchNutrition('Dada Ayam')['calories'])->toBe(298.0);
+});
+
 it('finds plain rice for "nasi putih"', function () {
     addTkpiItem('Nasi gurih', 245);
     addTkpiItem('Nasi', 180);
