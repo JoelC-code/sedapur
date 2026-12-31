@@ -43,12 +43,19 @@ class FatSecretService
         });
     }
 
+    /** Nama Indonesia yang di FatSecret berarti bahan lain: "garam" hanya ketemu "Garam Masala". */
+    private const DIFFERENT_FOOD = ['garam'];
+
     /**
      * Hasil (termasuk "tidak ketemu") disimpan 30 hari supaya bahan yang sama tidak dicari ulang
      * tiap dashboard/gizi dibuka. Error jaringan tidak di-cache.
      */
     public function searchNutrition(string $foodIngridientName): ?array
     {
+        if (in_array(mb_strtolower(trim($foodIngridientName)), self::DIFFERENT_FOOD, true)) {
+            return null;
+        }
+
         // Kunci baru: hasil di kunci lama (30 hari) dipilih dari satu kata yang cocok saja.
         $cacheKey = 'fatsecret:all-words:'.md5(mb_strtolower(trim($foodIngridientName)));
         $cached = Cache::get($cacheKey);

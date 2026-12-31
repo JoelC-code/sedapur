@@ -47,6 +47,13 @@ it('caches search results and misses but retries after a FatSecret error', funct
     Http::assertSentCount(4);
 });
 
+it('does not mistake salt for garam masala, even when that was cached before', function () {
+    Cache::put('fatsecret:all-words:'.md5('garam'), ['name' => 'Garam Masala', 'calories' => 335.0]);
+    Http::preventStrayRequests();
+
+    expect((new FatSecretService)->searchNutrition(' Garam '))->toBeNull();
+});
+
 it('only accepts a food whose name has every searched word', function (string $search, ?string $expected) {
     Cache::put('fatsecret_access_token', 'fake-token');
 
