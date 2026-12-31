@@ -207,7 +207,7 @@ class FoodItemService
     }
 
     /**
-     * Ubah data bahan. Jumlah awal (initial_quantity) tidak ikut berubah: tidak ada grant update-nya.
+     * Ubah data bahan. Jumlah awal (initial_quantity) disesuaikan trigger bila jumlahnya dikoreksi.
      *
      * @param  array<string, mixed>  $values  hasil validasi StoreFoodItemRequest
      * @return bool false bila bahan tidak ditemukan atau RLS menolak
