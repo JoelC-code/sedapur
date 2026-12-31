@@ -213,14 +213,16 @@ it('marks an item as wasted through the Data API', function () {
         ->assertRedirect(route('fridge.index'));
 
     Http::assertSent(fn (Request $request) => $request->method() === 'PATCH'
-        && str_contains(urldecode($request->url()), 'id=eq.3&household_id=eq.1')
+        && str_contains(urldecode($request->url()), 'id=eq.3&household_id=eq.1&status=eq.tersedia')
         && $request->data() === ['status' => 'dibuang']);
 });
 
-it('returns 404 when RLS lets no row change', function () {
+it('tells the user when another member already cooked or wasted the item', function () {
     fakeMembersAnd([Http::response([])]);
 
-    $this->withSession(supabaseSession())->patch('/kulkas/3/status', ['status' => 'dimasak'])->assertNotFound();
+    $this->withSession(supabaseSession())->patch('/kulkas/3/status', ['status' => 'dimasak'])
+        ->assertRedirect(route('fridge.index'))
+        ->assertSessionHas('status', 'Bahan ini sudah dimasak, dibuang, atau tidak ada lagi di kulkas.');
 });
 
 it('only accepts cooked or wasted as a new status', function () {

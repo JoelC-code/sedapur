@@ -234,14 +234,16 @@ class FoodItemService
 
     /**
      * Tandai bahan dimasak/dibuang. Trigger mengisi status_changed_at dan status_changed_by.
+     * Hanya bahan yang masih tersedia, supaya tombol anggota kedua tidak menimpa status dari anggota pertama.
      *
-     * @return bool false bila bahan tidak ditemukan atau RLS menolak
+     * @return bool false bila bahan sudah diproses, tidak ditemukan, atau RLS menolak
      */
     public function setStatus(string $accessToken, int $householdId, int $id, string $status): bool
     {
         return $this->supabase->update($accessToken, 'food_items', [
             'id' => "eq.{$id}",
             'household_id' => "eq.{$householdId}",
+            'status' => 'eq.tersedia',
         ], ['status' => $status]) > 0;
     }
 
