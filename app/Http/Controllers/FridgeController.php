@@ -186,7 +186,9 @@ class FridgeController extends Controller
             return back()->with('status', 'Status bahan belum bisa diubah. Coba lagi sebentar.');
         }
 
-        abort_unless($updated, 404);
+        if (! $updated) {
+            return redirect()->route('fridge.index')->with('status', 'Bahan ini sudah dimasak, dibuang, atau tidak ada lagi di kulkas.');
+        }
 
         return redirect()->route('fridge.index')->with('status', $status === 'dibuang' ? 'Bahan ditandai dibuang.' : 'Bahan ditandai dimasak.');
     }

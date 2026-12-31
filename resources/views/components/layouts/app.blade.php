@@ -6,7 +6,7 @@
         ['dashboard', 'Beranda', 'home', null],
         ['fridge.index', 'Kulkas', 'fridge', null],
         ['menu.index', 'Menu & resep', 'book', null],
-        ['shopping.index', 'Belanja', 'cart', $shoppingBadge ?: null],
+        ['shopping.index', 'Belanja', 'cart', $shoppingBadge],
         ['nutrition.index', 'Gizi & kalori', 'flame', null],
         ['waste.index', 'Food waste', 'chart', null],
         ['activity.index', 'Riwayat', 'history', null],
@@ -54,8 +54,8 @@
                    ])>
                     <x-icon :name="$icon" class="size-5" />
                     <span class="flex-1">{{ $label }}</span>
-                    @if ($badge)
-                        <span class="rounded-full bg-brand px-[7px] py-px text-[11px] font-extrabold text-white">{{ $badge }}</span>
+                    @if ($badge !== null)
+                        <span data-shopping-badge @if (! $badge) hidden @endif class="rounded-full bg-brand px-[7px] py-px text-[11px] font-extrabold text-white">{{ $badge }}</span>
                     @endif
                 </a>
             @endforeach

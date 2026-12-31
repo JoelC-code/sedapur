@@ -6,6 +6,8 @@
  * type "weekly" (Minggu):      rangkuman 7 hari: berapa bahan dimasak, dibuang (dan nilainya dalam Rp),
  *                              serta bahan yang kedaluwarsa minggu depan.
  *
+ * Bahan yang sudah lewat tanggal tidak ikut dihitung "segera kedaluwarsa".
+ *
  * Membaca data semua rumah dengan secret key (melewati RLS), jadi hanya boleh dipanggil oleh cron:
  * request wajib membawa header x-cron-secret yang sama dengan secret CRON_SECRET.
  *
@@ -60,7 +62,6 @@ const shortDate = (date: string) =>
 
 function expiryText(date: string): string {
     const days = daysUntil(date);
-    if (days < 0) return `lewat ${-days} hari`;
     if (days === 0) return "hari ini";
     if (days === 1) return "besok";
     return `${days} hari lagi`;
@@ -143,8 +144,8 @@ Deno.serve(async (request) => {
 
     const [items, members, changed, users] = await Promise.all([
         db.from("food_items").select("household_id,name,quantity,unit,expires_at")
-            .eq("status", "tersedia").not("expires_at", "is", null)
-            .lte("expires_at", wibDate(kind === "weekly" ? 7 : 2)).order("expires_at"),
+            .eq("status", "tersedia")
+            .gte("expires_at", wibDate()).lte("expires_at", wibDate(kind === "weekly" ? 7 : 2)).order("expires_at"),
         db.from("household_members").select("household_id,user_id,households(name),profiles(full_name,last_seen_at,email_reminders)"),
         kind === "weekly"
             ? db.from("food_items").select("household_id,status,price,quantity,initial_quantity")

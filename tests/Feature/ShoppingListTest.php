@@ -39,7 +39,8 @@ it('lists the household shopping list with checked items last', function () {
 
     $this->withSession(supabaseSession())->get('/belanja')
         ->assertOk()
-        ->assertSeeInOrder(['Perlu dibeli', 'Bawang merah', '1,5 kg', 'Sudah dibeli', 'Telur', '10 butir']);
+        ->assertSeeInOrder(['Perlu dibeli', 'Bawang merah', '1,5 kg', 'Sudah dibeli', 'Telur', '10 butir'])
+        ->assertSeeInOrder(['data-shopping-badge', '>1</span>'], false);
 
     Http::assertSent(fn (Request $request) => str_contains($request->url(), '/rest/v1/shopping_list_items')
         && $request->hasHeader('Authorization', 'Bearer user-access-token')
@@ -49,7 +50,9 @@ it('lists the household shopping list with checked items last', function () {
 it('shows an empty state and a load error', function () {
     fakeShoppingList([Http::response([]), Http::response(['message' => 'boom'], 500)]);
 
-    $this->withSession(supabaseSession())->get('/belanja')->assertOk()->assertSee('Daftar belanja masih kosong');
+    // Angka 0 tetap ada di HTML (tersembunyi) supaya Realtime bisa memunculkannya.
+    $this->withSession(supabaseSession())->get('/belanja')->assertOk()->assertSee('Daftar belanja masih kosong')
+        ->assertSeeInOrder(['data-shopping-badge', 'hidden', '>0</span>'], false);
     $this->withSession(supabaseSession())->get('/belanja')->assertOk()->assertSee('Daftar belanja belum bisa dimuat');
 });
 

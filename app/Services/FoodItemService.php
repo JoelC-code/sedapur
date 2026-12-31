@@ -207,7 +207,7 @@ class FoodItemService
     }
 
     /**
-     * Ubah data bahan. Jumlah awal (initial_quantity) tidak ikut berubah: tidak ada grant update-nya.
+     * Ubah data bahan. Jumlah awal (initial_quantity) disesuaikan trigger bila jumlahnya dikoreksi.
      *
      * @param  array<string, mixed>  $values  hasil validasi StoreFoodItemRequest
      * @return bool false bila bahan tidak ditemukan atau RLS menolak
@@ -234,14 +234,16 @@ class FoodItemService
 
     /**
      * Tandai bahan dimasak/dibuang. Trigger mengisi status_changed_at dan status_changed_by.
+     * Hanya bahan yang masih tersedia, supaya tombol anggota kedua tidak menimpa status dari anggota pertama.
      *
-     * @return bool false bila bahan tidak ditemukan atau RLS menolak
+     * @return bool false bila bahan sudah diproses, tidak ditemukan, atau RLS menolak
      */
     public function setStatus(string $accessToken, int $householdId, int $id, string $status): bool
     {
         return $this->supabase->update($accessToken, 'food_items', [
             'id' => "eq.{$id}",
             'household_id' => "eq.{$householdId}",
+            'status' => 'eq.tersedia',
         ], ['status' => $status]) > 0;
     }
 
@@ -313,9 +315,10 @@ class FoodItemService
 
     /**
      * Slider "pakai": dari satu langkah sampai seluruh sisa (sisa penuh = habis).
-     * Langkah 1 g/ml, 0,01 kg/l, 1 butir (telur tidak dipakai setengah), atau 0,05 untuk satuan
-     * hitungan lain, supaya "1 kotak susu" bisa dipakai sebagian. Bila berat bahan diisi,
-     * gram per satuan ikut dikirim agar label slider menampilkan perkiraan gram.
+     * Langkah 1 g/ml, 0,01 kg/l, 1 butir (telur tidak dipakai setengah), 1 bungkus/buah/ikat selama
+     * sisanya lebih dari satu dan bulat, atau 0,05 untuk yang lain, supaya "1 kotak susu" bisa dipakai
+     * sebagian. Bila berat bahan diisi, gram per satuan ikut dikirim agar label slider menampilkan
+     * perkiraan gram.
      *
      * @return array{min: float, max: float, step: float, value: float, grams_per_unit: float|null}|null
      */
@@ -324,6 +327,7 @@ class FoodItemService
         $step = match (true) {
             in_array($unit, ['g', 'ml'], true), $unit === 'butir' => 1.0,
             in_array($unit, ['kg', 'l'], true) => 0.01,
+            in_array($unit, ['bungkus', 'buah', 'ikat'], true) && $quantity > 1 && floor($quantity) === $quantity => 1.0,
             default => 0.05,
         };
 

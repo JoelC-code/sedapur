@@ -144,6 +144,10 @@ it('offers fraction buttons only for round amounts and a slider for any amount',
     'kaleng 330 ml: ½ bulat, ¼ dan ¾ lewat slider' => [['quantity' => 330, 'initial_quantity' => 330], ['Pakai ½ (165 ml)', 'type="range"', 'max="330"'], ['Pakai ¼', 'Pakai ¾']],
     'telur: tombol 1 butir, slider per butir' => [['quantity' => 6, 'initial_quantity' => 10, 'unit' => 'butir'], ['Pakai 1 butir', 'step="1"'], []],
     'susu 1 buah 500 g: slider sebagian dengan gram' => [['quantity' => 1, 'initial_quantity' => 1, 'unit' => 'buah', 'weight_grams' => 500], ['type="range"', 'step="0.05"', '0,5 buah ≈ 250 g'], ['Pakai 1 buah']],
+    'mi 9 bungkus: slider per bungkus' => [['quantity' => 9, 'initial_quantity' => 12, 'unit' => 'bungkus'], ['Pakai 1 bungkus', 'min="1" max="9" step="1" value="5"'], []],
+    'roti 1 bungkus: slider sebagian' => [['quantity' => 1, 'initial_quantity' => 2, 'unit' => 'bungkus'], ['step="0.05"', '0,5 bungkus'], ['Pakai 1 bungkus']],
+    'sisa 1,5 bungkus: slider tetap bisa sampai habis' => [['quantity' => 1.5, 'initial_quantity' => 2, 'unit' => 'bungkus'], ['max="1.5" step="0.05"'], []],
+    'susu 2 kotak: slider sebagian' => [['quantity' => 2, 'initial_quantity' => 2, 'unit' => 'kotak'], ['Pakai 1 kotak', 'step="0.05"'], []],
 ]);
 
 it('sends the user back to the fridge when the item was already used up', function () {
@@ -213,14 +217,16 @@ it('marks an item as wasted through the Data API', function () {
         ->assertRedirect(route('fridge.index'));
 
     Http::assertSent(fn (Request $request) => $request->method() === 'PATCH'
-        && str_contains(urldecode($request->url()), 'id=eq.3&household_id=eq.1')
+        && str_contains(urldecode($request->url()), 'id=eq.3&household_id=eq.1&status=eq.tersedia')
         && $request->data() === ['status' => 'dibuang']);
 });
 
-it('returns 404 when RLS lets no row change', function () {
+it('tells the user when another member already cooked or wasted the item', function () {
     fakeMembersAnd([Http::response([])]);
 
-    $this->withSession(supabaseSession())->patch('/kulkas/3/status', ['status' => 'dimasak'])->assertNotFound();
+    $this->withSession(supabaseSession())->patch('/kulkas/3/status', ['status' => 'dimasak'])
+        ->assertRedirect(route('fridge.index'))
+        ->assertSessionHas('status', 'Bahan ini sudah dimasak, dibuang, atau tidak ada lagi di kulkas.');
 });
 
 it('only accepts cooked or wasted as a new status', function () {
