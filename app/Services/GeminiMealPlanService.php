@@ -10,7 +10,7 @@ use RuntimeException;
 
 /**
  * Menyusun rencana menu 7 hari (pagi, siang, malam) dari isi kulkas memakai Gemini API,
- * mendahulukan bahan yang paling cepat kedaluwarsa di awal minggu.
+ * mendahulukan bahan yang paling cepat kedaluwarsa mulai hari ini (atau Senin, untuk minggu lain).
  */
 class GeminiMealPlanService
 {
@@ -40,6 +40,12 @@ class GeminiMealPlanService
         ], array_slice($fridgeItems, 0, 30));
 
         $rangeLabel = $weekStart->format('Y-m-d').' s/d '.$weekStart->copy()->addDays(6)->format('Y-m-d');
+
+        // Menu minggu berjalan sering dibuat di tengah minggu: Senin sampai kemarin sudah lewat.
+        $today = Carbon::today('Asia/Jakarta');
+        $firstDay = $today->betweenIncluded($weekStart, $weekStart->copy()->addDays(6)) ? (int) $weekStart->diffInDays($today) : 0;
+        $lastPriorityDay = min($firstDay + 2, 6);
+        $pastDaysRule = $firstDay > 0 ? " Semua hari sebelum day_offset {$firstDay} sudah lewat, jadi JANGAN jadwalkan bahan itu di sana." : '';
 
         $prompt = <<<PROMPT
 Kamu adalah perencana menu mingguan rumah tangga dan kos di Indonesia.
@@ -97,13 +103,13 @@ Kembalikan JSON valid dengan struktur persis:
         }
     ],
     "schedule": [
-        { "day_offset": 0, "meal_time": "pagi", "recipe_key": "r1" }
+        { "day_offset": {$firstDay}, "meal_time": "pagi", "recipe_key": "r1" }
     ]
 }
 
 Aturan wajib:
 1. Buat 9 sampai 12 resep masakan rumahan/kos Indonesia yang bervariasi dan realistis di "recipes" (key "r1", "r2", dst.).
-2. Jadwalkan bahan dengan "sisa_hari" paling kecil (<= 3 hari atau negatif) pada hari-hari awal minggu (day_offset 0-2) supaya tidak terbuang.
+2. Jadwalkan bahan dengan "sisa_hari" paling kecil (<= 3 hari atau negatif) pada day_offset {$firstDay} sampai {$lastPriorityDay} supaya tidak terbuang.{$pastDaysRule}
 3. Gunakan nama bahan di "ingredients" yang konsisten dengan nama di daftar kulkas bila memakai bahan tersebut.
 4. Setiap resep WAJIB mencantumkan SEMUA bahan utama dan pelengkap penting (3 sampai 6 bahan per resep), termasuk bahan yang disebut di nama masakan namun BELUM ada di kulkas (misalnya telur, roti tawar, beras, bawang putih, kecap, buah, dsb.) agar bahan yang belum ada otomatis masuk ke daftar belanja rumah. Jangan hanya menulis 1 bahan per resep!
 5. Kolom "unit" WAJIB salah satu dari: g, kg, ml, l, butir, buah, ikat, bungkus, botol, kaleng, kotak. Untuk takaran dapur (siung, sdm, sdt, lembar, batang, potong, secukupnya) tulis takarannya di "amount_text", lalu isi "unit" dengan "g" (atau "ml" untuk cairan) dan "quantity" dengan perkiraan beratnya.
