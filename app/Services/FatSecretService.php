@@ -82,7 +82,8 @@ class FatSecretService
                     'max_results' => 10,
                 ]);
 
-            if ($searchResponse->failed()) {
+            // FatSecret membalas status 200 juga saat menolak, mis. IP yang tidak terdaftar.
+            if ($searchResponse->failed() || $searchResponse->json('error')) {
                 return false;
             }
 

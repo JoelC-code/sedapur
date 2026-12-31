@@ -31,6 +31,7 @@ it('caches search results and misses but retries after a FatSecret error', funct
         'platform.fatsecret.com/*' => Http::sequence()
             ->push(['foods' => ['food' => ['food_id' => '1', 'food_name' => 'Spinach', 'food_type' => 'Generic', 'food_description' => 'Per 100g - Calories: 23kcal | Fat: 0.39g | Carbs: 3.63g | Protein: 2.86g']]])
             ->push(['error' => 'down'], 500)
+            ->push(['error' => ['code' => 21, 'message' => 'Invalid IP address detected']])
             ->push(['foods' => []]),
     ]);
 
@@ -40,7 +41,8 @@ it('caches search results and misses but retries after a FatSecret error', funct
         ->and($service->searchNutrition('spinach ')['calories'])->toBe(23.0)
         ->and($service->searchNutrition('Bayem'))->toBeNull()
         ->and($service->searchNutrition('Bayem'))->toBeNull()
+        ->and($service->searchNutrition('Bayem'))->toBeNull()
         ->and($service->searchNutrition('Bayem'))->toBeNull();
 
-    Http::assertSentCount(3);
+    Http::assertSentCount(4);
 });
