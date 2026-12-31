@@ -315,9 +315,10 @@ class FoodItemService
 
     /**
      * Slider "pakai": dari satu langkah sampai seluruh sisa (sisa penuh = habis).
-     * Langkah 1 g/ml, 0,01 kg/l, 1 butir (telur tidak dipakai setengah), atau 0,05 untuk satuan
-     * hitungan lain, supaya "1 kotak susu" bisa dipakai sebagian. Bila berat bahan diisi,
-     * gram per satuan ikut dikirim agar label slider menampilkan perkiraan gram.
+     * Langkah 1 g/ml, 0,01 kg/l, 1 butir (telur tidak dipakai setengah), 1 bungkus/buah/ikat selama
+     * sisanya lebih dari satu dan bulat, atau 0,05 untuk yang lain, supaya "1 kotak susu" bisa dipakai
+     * sebagian. Bila berat bahan diisi, gram per satuan ikut dikirim agar label slider menampilkan
+     * perkiraan gram.
      *
      * @return array{min: float, max: float, step: float, value: float, grams_per_unit: float|null}|null
      */
@@ -326,6 +327,7 @@ class FoodItemService
         $step = match (true) {
             in_array($unit, ['g', 'ml'], true), $unit === 'butir' => 1.0,
             in_array($unit, ['kg', 'l'], true) => 0.01,
+            in_array($unit, ['bungkus', 'buah', 'ikat'], true) && $quantity > 1 && floor($quantity) === $quantity => 1.0,
             default => 0.05,
         };
 
