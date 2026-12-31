@@ -446,6 +446,20 @@ it('keeps the edits of the user after a validation error', function () {
         ->assertSee('Simpan <span data-receipt-count>0</span> bahan', false);
 });
 
+it('keeps the scanned quantity, unit and weight as the base for rescaling the weight after a validation error', function (?string $oldWeight) {
+    $scan = completedScan();
+    $result = $scan->result;
+    $result['items'][0]['weight_grams'] = 500;
+    $scan->update(['result' => $result]);
+
+    $this->withSession([...supabaseSession(), '_old_input' => ['items' => [scannedFoodInput(['quantity' => '4', 'unit' => 'bungkus', 'weight_grams' => $oldWeight])]]])
+        ->get(route('scan.review', $scan))
+        ->assertOk()
+        ->assertSee('name="items[0][weight_grams]" value="'.$oldWeight.'"', false)
+        ->assertSee('data-base-weight="500" data-base-quantity="2" data-base-unit="ikat"', false)
+        ->assertSee('data-base-weight="" data-base-quantity="1" data-base-unit="buah"', false);
+})->with(['rescaled' => '1000', 'cleared by the user' => null]);
+
 it('forbids saving a receipt scan after switching to another household', function () {
     $scan = completedScan();
 

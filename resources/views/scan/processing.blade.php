@@ -69,6 +69,12 @@
                     headers: { 'Accept': 'application/json' }
                 });
 
+                // Dialihkan, sesi login habis (401), atau akses dicabut/pindah rumah (403); berhenti mengecek dan muat ulang.
+                if (response.redirected || response.status === 401 || response.status === 403) {
+                    window.location.reload();
+                    return;
+                }
+
                 if (!response.ok) {
                     throw new Error('Could not retrieve scan status.');
                 }

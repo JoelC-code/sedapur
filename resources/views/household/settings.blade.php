@@ -99,9 +99,10 @@
                 @if ($fridges)
                     <ul class="mt-2 divide-y divide-line">
                         @foreach ($fridges as $fridge)
-                            <li class="flex items-center gap-3 py-2.5">
-                                <x-icon name="fridge" class="size-4 text-olive-700" />
-                                <span class="min-w-0 flex-1 truncate text-sm font-bold">{{ $fridge['name'] }}</span>
+                            {{-- Di bawah xl kartunya sempit: nama sebaris penuh, form pemilik turun ke baris bawah. --}}
+                            <li @class(['flex items-center gap-x-3 gap-y-2 py-2.5', 'flex-wrap xl:flex-nowrap' => $user['role'] === 'owner'])>
+                                <x-icon name="fridge" class="size-4 shrink-0 text-olive-700" />
+                                <span @class(['min-w-0 flex-1 text-sm font-bold wrap-break-word', 'basis-3/4 xl:basis-0' => $user['role'] === 'owner'])>{{ $fridge['name'] }}</span>
                                 @if ($user['role'] === 'owner')
                                     <form method="POST" action="{{ route('household.fridges.update', $fridge['id']) }}" class="flex items-center gap-1.5">
                                         @csrf
@@ -111,10 +112,10 @@
                                         <button class="btn-soft btn-sm">Simpan</button>
                                     </form>
                                 @else
-                                    <span class="text-xs text-muted">{{ $fridge['capacity'] }} bahan</span>
+                                    <span class="shrink-0 text-xs text-muted">{{ $fridge['capacity'] }} bahan</span>
                                 @endif
                                 @if ($user['role'] === 'owner')
-                                    <form method="POST" action="{{ route('household.fridges.destroy', $fridge['id']) }}" data-confirm="Hapus {{ $fridge['name'] }}? Bahan di dalamnya tetap ada, hanya lokasinya dikosongkan.">
+                                    <form method="POST" action="{{ route('household.fridges.destroy', $fridge['id']) }}" class="ml-auto xl:ml-0" data-confirm="Hapus {{ $fridge['name'] }}? Bahan di dalamnya tetap ada, hanya lokasinya dikosongkan.">
                                         @csrf
                                         @method('DELETE')
                                         <button class="rounded-full px-2 py-1 text-xs font-semibold text-danger hover:bg-danger-soft">Hapus</button>

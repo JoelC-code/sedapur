@@ -34,6 +34,10 @@
             'warn' => (is_numeric($quantity) && $quantity > 100) || $total > 1_000_000,
             'category' => $category,
             'weight' => old("items.$i.weight_grams", $row['weight_grams'] ?? ''),
+            // Dasar hitung ulang berat di receipt-review.js: selalu hasil scan, bukan isian lama.
+            'baseWeight' => $row['weight_grams'] ?? '',
+            'baseQuantity' => $row['quantity'] ?? 1,
+            'baseUnit' => in_array($row['unit'] ?? null, $units, true) ? $row['unit'] : 'buah',
             'purchasedAt' => $purchasedAt,
             'expiresAt' => $expiresAt,
             'expiryTouched' => $expiresAt !== $defaultExpiry,
@@ -98,7 +102,7 @@
         </div>
 
         {{-- CHANGED: action mengikuti jenis scan --}}
-        <form method="POST" action="{{ route($routePrefix.'.save', $scan) }}" data-receipt-review data-shelf-days='@json($shelfDays)'>
+        <form method="POST" action="{{ route($routePrefix.'.save', $scan) }}" data-receipt-review data-shelf-days='@json($shelfDays)' data-measured-units='@json(\App\Services\FoodItemService::MEASURED_UNITS)'>
             @csrf
             @if ($errors->any())
                 <p role="alert" class="mb-3 rounded-2xl bg-danger-soft p-3 text-xs font-medium text-danger">
@@ -174,7 +178,7 @@
                             </label>
                             <label class="{{ $field }}">
                                 <small class="{{ $fieldLabel }}">Satuan</small>
-                                <select name="items[{{ $i }}][unit]" class="{{ $control }}">
+                                <select name="items[{{ $i }}][unit]" data-receipt-unit class="{{ $control }}">
                                     @foreach ($units as $unit)
                                         <option value="{{ $unit }}" @selected($card['unit'] === $unit)>{{ $unit }}</option>
                                     @endforeach
@@ -215,7 +219,9 @@
                                 <label class="{{ $field }}">
                                     <small class="{{ $fieldLabel }}">Berat (g) · opsional</small>
                                     <input type="number" name="items[{{ $i }}][weight_grams]" value="{{ $card['weight'] }}"
-                                        min="1" step="any" inputmode="decimal" class="{{ $control }}">
+                                        min="1" step="any" inputmode="decimal" data-receipt-weight
+                                        data-base-weight="{{ $card['baseWeight'] }}" data-base-quantity="{{ $card['baseQuantity'] }}" data-base-unit="{{ $card['baseUnit'] }}"
+                                        class="{{ $control }}">
                                 </label>
                                 <label class="{{ $field }}">
                                     <small class="{{ $fieldLabel }}">{{ $isFridge ? 'Tgl dicatat' : 'Tgl beli' }}</small>

@@ -63,3 +63,19 @@ it('counts attempts per page and per account once logged in', function () {
     $this->withSession(supabaseSession())->post('/rumah/gabung', [])->assertRedirect();
     $this->withSession($other)->put('/akun/kata-sandi', [])->assertRedirect();
 });
+
+it('limits receipt and fridge photo uploads together per account', function () {
+    $other = supabaseSession();
+    $other['supabase']['user']['id'] = '00000000-0000-4000-8000-00000000000b';
+
+    foreach (range(1, 5) as $ignored) {
+        $this->withSession(supabaseSession())->postJson(route('scan.upload'))->assertUnprocessable();
+        $this->withSession(supabaseSession())->postJson(route('fridge-scan.upload'))->assertUnprocessable();
+    }
+
+    $blocked = $this->withSession(supabaseSession())->postJson(route('scan.upload'))->assertTooManyRequests();
+    expect((int) $blocked->headers->get('Retry-After'))->toBeGreaterThan(540)->toBeLessThanOrEqual(600);
+
+    $this->withSession(supabaseSession())->postJson(route('fridge-scan.upload'))->assertTooManyRequests();
+    $this->withSession($other)->postJson(route('scan.upload'))->assertUnprocessable();
+});

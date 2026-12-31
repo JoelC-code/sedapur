@@ -13,6 +13,7 @@ document.addEventListener("change", (event) => {
     const start = form.elements.purchased_at.value
         ? new Date(`${form.elements.purchased_at.value}T00:00:00`)
         : new Date();
+    if (Number.isNaN(start.getTime())) return;
     start.setDate(start.getDate() + Number(category.dataset.shelfDays));
     const pad = (n) => String(n).padStart(2, "0");
     expires.value = `${start.getFullYear()}-${pad(start.getMonth() + 1)}-${pad(start.getDate())}`;

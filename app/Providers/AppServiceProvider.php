@@ -27,7 +27,7 @@ class AppServiceProvider extends ServiceProvider
     }
 
     /**
-     * Batas percobaan per menit, dihitung terpisah untuk tiap halaman.
+     * Batas percobaan (per menit, kecuali scan per 10 menit), dihitung terpisah untuk tiap halaman.
      *
      * IP bukan patokan utama: penghuni satu kos berbagi IP, dan di server semua pengunjung tercatat dengan
      * IP gateway yang sama. Sebelum login hitungannya per email (atau per link reset), sesudah login per akun.
@@ -44,6 +44,10 @@ class AppServiceProvider extends ServiceProvider
             RateLimiter::for($name, fn (Request $request): Limit => Limit::perMinute($perMinute)
                 ->by(SupabaseSession::user()['id'] ?? $request->ip()));
         }
+
+        // Upload struk dan foto kulkas berbagi satu hitungan, karena tiap foto memanggil Gemini yang berbayar.
+        RateLimiter::for('scan', fn (Request $request): Limit => Limit::perMinutes(10, 10)
+            ->by(SupabaseSession::user()['id'] ?? $request->ip()));
     }
 
     /**

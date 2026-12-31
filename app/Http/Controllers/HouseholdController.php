@@ -95,7 +95,20 @@ class HouseholdController extends Controller
         HouseholdMembers::forget($household['id']);
         SupabaseSession::forgetHousehold();
 
-        return redirect()->route('household.setup')->with('status', "Kamu sudah keluar dari {$household['name']}.");
+        try {
+            $next = $this->households->firstFor((string) SupabaseSession::accessToken(), (string) SupabaseSession::user()['id']);
+        } catch (SupabaseException) {
+            // Keluarnya sudah berhasil; gagal mencari rumah lain bukan kegagalan keluar.
+            $next = null;
+        }
+
+        if ($next === null) {
+            return redirect()->route('household.setup')->with('status', "Kamu sudah keluar dari {$household['name']}.");
+        }
+
+        SupabaseSession::setHousehold($next);
+
+        return redirect()->route('dashboard')->with('status', "Kamu sudah keluar dari {$household['name']}. Sekarang di {$next['name']}.");
     }
 
     public function removeMember(RemoveMemberRequest $request, string $userId): RedirectResponse
@@ -108,9 +121,11 @@ class HouseholdController extends Controller
             return back()->with('status', 'Anggota belum bisa dikeluarkan. Coba lagi sebentar.');
         }
 
+        // Kode lama sudah tidak berlaku; kosongkan di session agar kode basi tidak tampil bila request berikut gagal.
+        SupabaseSession::setHousehold([...$household, 'invite_code' => null]);
         HouseholdMembers::forget($household['id']);
 
-        return back()->with('status', 'Anggota sudah dikeluarkan dari rumah.');
+        return back()->with('status', 'Anggota sudah dikeluarkan dan kode undangan diganti. Bagikan kode yang baru.');
     }
 
     public function updateCapacity(UpdateHouseholdCapacityRequest $request): RedirectResponse

@@ -1,8 +1,13 @@
 @php
     $editing = $item !== null;
     $today = now('Asia/Jakarta')->toDateString();
-    $category = old('category', $item['kategori'] ?? 'lainnya');
+    $rawCategory = old('category', $item['kategori'] ?? 'lainnya');
+    $category = array_key_exists($rawCategory, $categories) ? $rawCategory : 'lainnya';
     $selectedFridge = empty($fridges) ? '' : (string) old('fridge_id', $editing ? ($item['fridge_id'] ?? '') : (collect($fridges)->firstWhere('id', request('kulkas') ?? session('last_fridge_id')) ?? $fridges[0])['id']);
+    $purchasedAt = old('purchased_at', $editing ? $item['tgl_beli']?->toDateString() : $today);
+    // Perkiraan yang sama dengan expiry-date.js: tanggal beli (kosong = hari ini) + umur simpan kategori.
+    $defaultExpiry = $editing ? null : rescue(fn () => \Illuminate\Support\Carbon::parse($purchasedAt ?? $today, 'Asia/Jakarta')->addDays($shelfDays[$category])->toDateString(), '', false);
+    $expiresAt = old('expires_at', $editing ? $item['tgl_kedaluwarsa']?->toDateString() : $defaultExpiry);
 @endphp
 <x-layouts.app :title="$editing ? 'Ubah bahan' : 'Input manual'" active="fridge.index" bare>
     <x-page-header :title="$editing ? 'Ubah bahan' : 'Input manual'" :back="$editing ? route('fridge.show', $item['id']) : route('fridge.index')" />
@@ -17,7 +22,14 @@
 
     <form method="POST" action="{{ $editing ? route('fridge.update', $item['id']) : route('fridge.store') }}" class="space-y-4 lg:max-w-2xl" @unless ($editing) data-shelf-life @endunless>
         @csrf
-        @if ($editing) @method('PUT') @endif
+        @if ($editing)
+            @method('PUT')
+            {{-- Nilai saat form dibuka: jumlah, berat, dan harga hanya disimpan bila user mengubahnya. --}}
+            <input type="hidden" name="quantity_original" value="{{ old('quantity_original', $item['jumlah_angka']) }}">
+            <input type="hidden" name="unit_original" value="{{ old('unit_original', $item['satuan']) }}">
+            <input type="hidden" name="weight_grams_original" value="{{ old('weight_grams_original', $item['berat_awal_gram']) }}">
+            <input type="hidden" name="price_original" value="{{ old('price_original', $item['harga']) }}">
+        @endif
 
         <div>
             <label class="label" for="name">Nama bahan</label>
@@ -65,12 +77,12 @@
             </div>
             <div>
                 <label class="label" for="purchased_at">Tgl beli</label>
-                <input id="purchased_at" name="purchased_at" type="date" class="input" value="{{ old('purchased_at', $editing ? $item['tgl_beli']?->toDateString() : $today) }}">
+                <input id="purchased_at" name="purchased_at" type="date" class="input" value="{{ $purchasedAt }}">
                 @error('purchased_at') <p class="mt-1.5 text-xs font-medium text-danger">{{ $message }}</p> @enderror
             </div>
             <div>
                 <label class="label" for="expires_at">Kedaluwarsa</label>
-                <input id="expires_at" name="expires_at" type="date" class="input" value="{{ old('expires_at', $editing ? $item['tgl_kedaluwarsa']?->toDateString() : now('Asia/Jakarta')->addDays($shelfDays[$category])->toDateString()) }}" required>
+                <input id="expires_at" name="expires_at" type="date" class="input" value="{{ $expiresAt }}" @if (! $editing && $expiresAt !== $defaultExpiry) data-touched="1" @endif required>
                 @error('expires_at') <p class="mt-1.5 text-xs font-medium text-danger">{{ $message }}</p> @enderror
             </div>
             @if (! empty($fridges))
@@ -88,7 +100,7 @@
         </div>
         <p class="text-xs text-muted" data-shelf-hint>
             @if ($editing)
-                Jumlah awal tidak ikut berubah; dipakai untuk menghitung sisa dan uang terbuang.
+                Ubah jumlah di sini hanya untuk membetulkan salah catat. Kalau bahannya dipakai, pakai tombol Pakai di halaman bahan.
             @else
                 Tanggal kedaluwarsa diisi perkiraan sesuai kategori ({{ $categories[$category]['label'] }} ±{{ $shelfDays[$category] }} hari). Ubah bila kemasan menulis tanggal lain.
             @endif

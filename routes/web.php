@@ -99,7 +99,7 @@ Route::middleware('supabase.auth')->group(function () {
         Route::get('/items/manual', [PageController::class, 'manualInput'])->name('scan.manual');
 
         Route::controller(ReceiptScanController::class)->group(function () {
-            Route::post('/scan', 'upload')->name('scan.upload');
+            Route::post('/scan', 'upload')->middleware('throttle:scan')->name('scan.upload');
 
             Route::get('/scan/{scan}/processing', 'processing')
                 ->name('scan.processing');
@@ -119,6 +119,7 @@ Route::middleware('supabase.auth')->group(function () {
 
         Route::controller(FridgeScanController::class)->group(function () {
             Route::post('/fridge-scan', 'upload')
+                ->middleware('throttle:scan')
                 ->name('fridge-scan.upload');
 
             Route::get('/fridge-scan/{scan}/processing', 'processing')

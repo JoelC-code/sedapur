@@ -299,3 +299,125 @@ it('keeps the chosen tab, category and fridge when searching or picking a catego
         ->assertSee(route('fridge.index', ['status' => 'dibuang', 'kategori' => 'buah', 'kulkas' => 8]))
         ->assertSee(route('fridge.index', ['status' => 'dibuang', 'kulkas' => 8]));
 });
+
+function foodItemForm(array $overrides = []): array
+{
+    return [
+        'name' => 'Telur', 'category' => 'susu_telur', 'quantity' => '10', 'unit' => 'butir',
+        'quantity_original' => '10', 'unit_original' => 'butir',
+        'purchased_at' => '2026-11-18', 'expires_at' => '2026-12-03',
+        ...$overrides,
+    ];
+}
+
+it('leaves quantity and unit out of the update when only other fields changed', function () {
+    fakeMembersAnd([Http::response([['id' => 3]])]);
+
+    $this->withSession(supabaseSession())->put('/kulkas/3', foodItemForm(['name' => 'Telur ayam', 'quantity' => '10.00']))
+        ->assertRedirect(route('fridge.show', 3));
+
+    Http::assertSent(fn (Request $request) => $request->method() === 'PATCH'
+        && str_contains(urldecode($request->url()), 'id=eq.3&household_id=eq.1&status=eq.tersedia')
+        && $request->data() === [
+            'name' => 'Telur ayam', 'category' => 'susu_telur', 'purchased_at' => '2026-11-18', 'expires_at' => '2026-12-03',
+        ]);
+});
+
+it('sends quantity and unit together when one of them changed or the form is from an old tab', function (array $form, array $sent) {
+    fakeMembersAnd([Http::response([['id' => 3]])]);
+
+    $this->withSession(supabaseSession())->put('/kulkas/3', $form)->assertRedirect(route('fridge.show', 3));
+
+    Http::assertSent(fn (Request $request) => $request->method() === 'PATCH'
+        && array_intersect_key($request->data(), ['quantity' => 0, 'unit' => 0]) === $sent
+        && array_diff_key($request->data(), ['quantity_original' => 0, 'unit_original' => 0]) === $request->data());
+})->with([
+    'jumlah berubah' => [fn () => foodItemForm(['quantity' => '8']), ['quantity' => '8', 'unit' => 'butir']],
+    'satuan berubah' => [fn () => foodItemForm(['unit' => 'buah']), ['quantity' => '10', 'unit' => 'buah']],
+    'tab lama tanpa field tersembunyi' => [
+        fn () => array_diff_key(foodItemForm(), ['quantity_original' => 0, 'unit_original' => 0]),
+        ['quantity' => '10', 'unit' => 'butir'],
+    ],
+]);
+
+it('sends price and weight only when the user changed them', function (array $form, array $sent) {
+    fakeMembersAnd([Http::response([['id' => 3]])]);
+
+    $this->withSession(supabaseSession())->put('/kulkas/3', foodItemForm($form))->assertRedirect(route('fridge.show', 3));
+
+    Http::assertSent(fn (Request $request) => $request->method() === 'PATCH'
+        && array_diff_key($request->data(), ['name' => 0, 'category' => 0, 'purchased_at' => 0, 'expires_at' => 0]) === $sent);
+})->with([
+    'tidak berubah' => [['price' => '28000', 'price_original' => '28000', 'weight_grams' => '600', 'weight_grams_original' => '600.00'], []],
+    'tetap kosong' => [['price' => '', 'price_original' => '', 'weight_grams' => '', 'weight_grams_original' => ''], []],
+    'diubah' => [['price' => '30000', 'price_original' => '28000', 'weight_grams' => '650', 'weight_grams_original' => ''], ['weight_grams' => '650', 'price' => '30000']],
+    'harga kosong menjadi 0, berat dikosongkan' => [['price' => '0', 'price_original' => '', 'weight_grams' => '', 'weight_grams_original' => '600'], ['weight_grams' => null, 'price' => '0']],
+]);
+
+it('rejects invalid original values from the edit form', function () {
+    $this->withSession(supabaseSession())->put('/kulkas/3', foodItemForm(['quantity_original' => 'banyak', 'unit_original' => 'pcs']))
+        ->assertSessionHasErrors(['quantity_original', 'unit_original']);
+
+    Http::assertNothingSent();
+});
+
+it('keeps the original quantity from when the form was opened after a validation error', function () {
+    fakeMembersAnd([Http::response([fridgeRow(['quantity' => 6, 'initial_quantity' => 10, 'unit' => 'butir'])])]);
+
+    $this->withSession(supabaseSession())->from('/kulkas/3/ubah')->followingRedirects()
+        ->put('/kulkas/3', foodItemForm(['name' => '']))
+        ->assertOk()
+        ->assertSee('name="quantity_original" value="10"', false)
+        ->assertSee('name="unit_original" value="butir"', false);
+});
+
+it('fills the original quantity and unit when the edit form is opened', function () {
+    fakeMembersAnd([Http::response([fridgeRow()])]);
+
+    $this->withSession(supabaseSession())->get('/kulkas/3/ubah')
+        ->assertOk()
+        ->assertSee('name="quantity_original" value="1000"', false)
+        ->assertSee('name="unit_original" value="ml"', false);
+});
+
+it('does not save changes to an item that was already cooked or wasted', function () {
+    fakeMembersAnd([Http::response([])]);
+
+    $this->withSession(supabaseSession())->put('/kulkas/3', foodItemForm())
+        ->assertRedirect(route('fridge.index'))
+        ->assertSessionHas('status', 'Bahan ini sudah dimasak, dibuang, atau tidak ada lagi di kulkas.');
+});
+
+it('does not open the edit form of an item that was already cooked or wasted', function () {
+    fakeMembersAnd([Http::response([fridgeRow(['status' => 'dimasak'])])]);
+
+    $this->withSession(supabaseSession())->get('/kulkas/3/ubah')
+        ->assertRedirect(route('fridge.index'))
+        ->assertSessionHas('status', 'Bahan ini sudah dimasak, dibuang, atau tidak ada lagi di kulkas.');
+});
+
+it('marks the expiry date as touched after a rejected form only when the user typed their own', function (?string $purchasedAt, string $expiresAt, bool $touched) {
+    $this->travelTo('2026-12-10 09:00:00');
+    fakeMembersAnd([]);
+
+    // sayur: umur simpan 5 hari dari tanggal beli.
+    $response = $this->withSession(supabaseSession())->from('/items/manual')->followingRedirects()->post('/kulkas', [
+        'name' => '', 'category' => 'sayur', 'quantity' => '1', 'unit' => 'ikat',
+        'purchased_at' => $purchasedAt, 'expires_at' => $expiresAt,
+    ])->assertOk()->assertSee('value="'.$expiresAt.'"', false);
+
+    $touched ? $response->assertSee('data-touched="1"', false) : $response->assertDontSee('data-touched', false);
+})->with([
+    'terisi otomatis dari tanggal beli lama' => ['2026-12-01', '2026-12-06', false],
+    'terisi otomatis tanpa tanggal beli' => [null, '2026-12-15', false],
+    'diketik user' => ['2026-12-01', '2026-12-15', true],
+]);
+
+it('does not mark the default expiry date as touched on a new manual form', function () {
+    fakeMembersAnd([]);
+
+    $this->withSession(supabaseSession())->get('/items/manual')
+        ->assertOk()
+        ->assertSee('value="'.now('Asia/Jakarta')->addDays(3)->toDateString().'"', false)
+        ->assertDontSee('data-touched', false);
+});

@@ -207,16 +207,17 @@ class FoodItemService
     }
 
     /**
-     * Ubah data bahan. Jumlah awal (initial_quantity) disesuaikan trigger bila jumlahnya dikoreksi.
+     * Ubah data bahan yang masih tersedia. Jumlah awal (initial_quantity) disesuaikan trigger bila jumlahnya dikoreksi.
      *
-     * @param  array<string, mixed>  $values  hasil validasi StoreFoodItemRequest
-     * @return bool false bila bahan tidak ditemukan atau RLS menolak
+     * @param  array<string, mixed>  $values  kolom dari UpdateFoodItemRequest::changes()
+     * @return bool false bila bahan sudah diproses, tidak ditemukan, atau RLS menolak
      */
     public function update(string $accessToken, int $householdId, int $id, array $values): bool
     {
         return $this->supabase->update($accessToken, 'food_items', [
             'id' => "eq.{$id}",
             'household_id' => "eq.{$householdId}",
+            'status' => 'eq.tersedia',
         ], $values) > 0;
     }
 

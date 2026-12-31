@@ -129,11 +129,24 @@ it('lets the owner remove another member through the Data API', function () {
     $this->withSession(supabaseSession())->from('/rumah')
         ->delete('/rumah/anggota/00000000-0000-4000-8000-00000000000b')
         ->assertRedirect('/rumah')
-        ->assertSessionHas('status', 'Anggota sudah dikeluarkan dari rumah.');
+        ->assertSessionHas('status', 'Anggota sudah dikeluarkan dan kode undangan diganti. Bagikan kode yang baru.');
+
+    expect(session('household'))->toHaveKey('invite_code', null);
 
     Http::assertSent(fn (Request $request) => $request->method() === 'DELETE'
+        && str_contains(urldecode($request->url()), 'household_id=eq.1')
         && str_contains(urldecode($request->url()), 'user_id=eq.00000000-0000-4000-8000-00000000000b')
         && $request->hasHeader('Authorization', 'Bearer user-access-token'));
+});
+
+it('shows an error without claiming invite rotation when removing a member deletes no rows', function () {
+    Http::fake(['test.supabase.co/rest/v1/household_members*' => Http::response([])]);
+
+    $this->withSession(supabaseSession())->from('/rumah')
+        ->delete('/rumah/anggota/00000000-0000-4000-8000-00000000000b')
+        ->assertRedirect('/rumah')
+        ->assertSessionHas('household.invite_code', 'MLT72K')
+        ->assertSessionHas('status', 'Anggota belum bisa dikeluarkan. Coba lagi sebentar.');
 });
 
 it('forbids members and self removal before calling Supabase', function (?array $household, string $userId) {
@@ -145,6 +158,7 @@ it('forbids members and self removal before calling Supabase', function (?array 
 })->with([
     'member biasa' => [['id' => 1, 'name' => 'Kos Melati', 'invite_code' => 'MLT72K', 'role' => 'member'], '00000000-0000-4000-8000-00000000000b'],
     'owner keluarkan diri sendiri' => [['id' => 1, 'name' => 'Kos Melati', 'invite_code' => 'MLT72K', 'role' => 'owner'], '00000000-0000-4000-8000-00000000000a'],
+    'owner keluarkan diri sendiri (huruf besar)' => [['id' => 1, 'name' => 'Kos Melati', 'invite_code' => 'MLT72K', 'role' => 'owner'], '00000000-0000-4000-8000-00000000000A'],
 ]);
 
 it('shows the invite code only to the owner', function () {
@@ -165,16 +179,43 @@ it('shows the invite code only to the owner', function () {
 });
 
 it('lets a member leave the household', function () {
-    Http::fake(['test.supabase.co/rest/v1/household_members*' => Http::response([['user_id' => '00000000-0000-4000-8000-00000000000a']])]);
+    Http::fake(['test.supabase.co/rest/v1/household_members*' => fn (Request $request) => $request->method() === 'DELETE'
+        ? Http::response([['user_id' => '00000000-0000-4000-8000-00000000000a']])
+        : Http::response([])]);
 
     $this->withSession(supabaseSession(['id' => 1, 'name' => 'Kos Melati', 'invite_code' => null, 'role' => 'member']))
         ->delete('/rumah/keluar')
         ->assertRedirect(route('household.setup'))
         ->assertSessionMissing('household')
-        ->assertSessionHas('supabase');
+        ->assertSessionHas('supabase')
+        ->assertSessionHas('status', 'Kamu sudah keluar dari Kos Melati.');
 
     Http::assertSent(fn (Request $request) => $request->method() === 'DELETE'
         && str_contains(urldecode($request->url()), 'user_id=eq.00000000-0000-4000-8000-00000000000a'));
+});
+
+it('moves a member who leaves to another household they belong to', function () {
+    Http::fake(['test.supabase.co/rest/v1/household_members*' => fn (Request $request) => $request->method() === 'DELETE'
+        ? Http::response([['user_id' => '00000000-0000-4000-8000-00000000000a']])
+        : Http::response([['role' => 'member', 'households' => ['id' => 2, 'name' => 'Rumah Ortu', 'fridge_capacity' => 80]]])]);
+
+    $this->withSession(supabaseSession(['id' => 1, 'name' => 'Kos Melati', 'invite_code' => null, 'role' => 'member']))
+        ->delete('/rumah/keluar')
+        ->assertRedirect(route('dashboard'))
+        ->assertSessionHas('household', ['id' => 2, 'name' => 'Rumah Ortu', 'invite_code' => null, 'role' => 'member', 'fridge_capacity' => 80])
+        ->assertSessionHas('status', 'Kamu sudah keluar dari Kos Melati. Sekarang di Rumah Ortu.');
+});
+
+it('still reports a successful leave when looking up another household fails', function () {
+    Http::fake(['test.supabase.co/rest/v1/household_members*' => fn (Request $request) => $request->method() === 'DELETE'
+        ? Http::response([['user_id' => '00000000-0000-4000-8000-00000000000a']])
+        : Http::response(['message' => 'down'], 500)]);
+
+    $this->withSession(supabaseSession(['id' => 1, 'name' => 'Kos Melati', 'invite_code' => null, 'role' => 'member']))
+        ->delete('/rumah/keluar')
+        ->assertRedirect(route('household.setup'))
+        ->assertSessionMissing('household')
+        ->assertSessionHas('status', 'Kamu sudah keluar dari Kos Melati.');
 });
 
 it('does not let the owner leave their own household', function () {

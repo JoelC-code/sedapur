@@ -15,7 +15,7 @@ class RemoveMemberRequest extends FormRequest
     public function authorize(): bool
     {
         return (SupabaseSession::household()['role'] ?? null) === 'owner'
-            && $this->route('userId') !== (SupabaseSession::user()['id'] ?? null);
+            && strcasecmp((string) $this->route('userId'), (string) (SupabaseSession::user()['id'] ?? '')) !== 0;
     }
 
     /**

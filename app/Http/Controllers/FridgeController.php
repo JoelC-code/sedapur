@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Exceptions\SupabaseException;
 use App\Http\Requests\StoreFoodItemRequest;
+use App\Http\Requests\UpdateFoodItemRequest;
 use App\Http\Requests\UpdateFoodItemStatusRequest;
 use App\Http\Requests\UseFoodItemRequest;
 use App\Services\FoodItemService;
@@ -23,6 +24,8 @@ use Illuminate\View\View;
 class FridgeController extends Controller
 {
     private const STATUSES = ['tersedia', 'dimasak', 'dibuang'];
+
+    private const ALREADY_PROCESSED = 'Bahan ini sudah dimasak, dibuang, atau tidak ada lagi di kulkas.';
 
     public function __construct(private FoodItemService $foodItems) {}
 
@@ -123,7 +126,7 @@ class FridgeController extends Controller
         return redirect()->route('fridge.show', $id)->with('status', "{$request->validated('name')} masuk ke kulkas.");
     }
 
-    public function edit(HouseholdService $households, int $item): View
+    public function edit(HouseholdService $households, int $item): View|RedirectResponse
     {
         try {
             $data = $this->foodItems->find((string) SupabaseSession::accessToken(), SupabaseSession::household()['id'], $item, []);
@@ -134,6 +137,10 @@ class FridgeController extends Controller
 
         abort_unless($data, 404);
 
+        if ($data['status'] !== 'tersedia') {
+            return redirect()->route('fridge.index')->with('status', self::ALREADY_PROCESSED);
+        }
+
         return view('scan.manual', [
             'item' => $data,
             'categories' => DemoData::CATEGORIES,
@@ -143,17 +150,19 @@ class FridgeController extends Controller
         ]);
     }
 
-    public function update(StoreFoodItemRequest $request, int $item): RedirectResponse
+    public function update(UpdateFoodItemRequest $request, int $item): RedirectResponse
     {
         try {
-            $updated = $this->foodItems->update((string) SupabaseSession::accessToken(), SupabaseSession::household()['id'], $item, $request->validated());
+            $updated = $this->foodItems->update((string) SupabaseSession::accessToken(), SupabaseSession::household()['id'], $item, $request->changes());
         } catch (SupabaseException $e) {
             return back()->withInput()->with('status', $e->errorCode === 'P0003'
                 ? 'Kulkas tujuan sudah penuh. Pilih kulkas lain.'
                 : 'Perubahan belum bisa disimpan. Coba lagi sebentar.');
         }
 
-        abort_unless($updated, 404);
+        if (! $updated) {
+            return redirect()->route('fridge.index')->with('status', self::ALREADY_PROCESSED);
+        }
 
         return redirect()->route('fridge.show', $item)->with('status', 'Perubahan disimpan.');
     }
@@ -187,7 +196,7 @@ class FridgeController extends Controller
         }
 
         if (! $updated) {
-            return redirect()->route('fridge.index')->with('status', 'Bahan ini sudah dimasak, dibuang, atau tidak ada lagi di kulkas.');
+            return redirect()->route('fridge.index')->with('status', self::ALREADY_PROCESSED);
         }
 
         return redirect()->route('fridge.index')->with('status', $status === 'dibuang' ? 'Bahan ditandai dibuang.' : 'Bahan ditandai dimasak.');

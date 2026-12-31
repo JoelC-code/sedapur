@@ -6,7 +6,6 @@ const ERROR_MESSAGES = {
     413: 'Foto terlalu besar. Pakai foto di bawah 5 MB.',
     419: 'Halaman sudah terlalu lama dibuka. Muat ulang halaman, lalu coba lagi.',
     422: 'Foto tidak bisa dipakai. Pakai foto JPG, PNG, atau WebP di bawah 5 MB.',
-    429: 'Terlalu banyak percobaan. Tunggu sebentar, lalu coba lagi.',
 };
 
 document.addEventListener('change', async (event) => {
@@ -59,11 +58,24 @@ document.addEventListener('change', async (event) => {
             body: formData,
         });
 
+        // Dialihkan = user sudah tidak di rumah ini. Muat ulang supaya server menjelaskan dan memindahkannya.
+        if (response.redirected) {
+            window.location.reload();
+            return;
+        }
+
         // Halaman error dari server bisa berupa HTML, bukan JSON.
         const data = await response.json().catch(() => ({}));
 
         if (data.redirect) {
             window.location.href = data.redirect;
+            return;
+        }
+
+        if (response.status === 429) {
+            // Retry-After dari Laravel dalam detik; tanpa header itu pakai batas penuh 10 menit.
+            const minutes = Math.ceil((Number(response.headers.get('Retry-After')) || 600) / 60);
+            showError(`Terlalu banyak foto dikirim. Tunggu sekitar ${minutes} menit, lalu coba lagi.`);
             return;
         }
 
