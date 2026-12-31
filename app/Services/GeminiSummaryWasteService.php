@@ -26,7 +26,7 @@ Kembalikan JSON dengan struktur persis:
 
 Aturan:
 1. Tulis dalam bahasa Indonesia yang santai dan singkat.
-2. "ringkasan" maksimal 2 kalimat, sebutkan perubahan dibanding bulan lalu dan bahan yang paling sering terbuang.
+2. "ringkasan" maksimal 2 kalimat, sebutkan perubahan dibanding bulan lalu dan bahan pertama di "kerugian_terbesar" (bila ada). Bila "rupiah"-nya lebih dari 0, sebut sebagai kerugian terbesar, bukan paling sering terbuang. Bila 0, sebut paling sering terbuang.
 3. "saran" berisi 2 saran praktis, masing-masing maksimal 1 kalimat.
 4. Hanya gunakan angka dan nama bahan yang ada di data. Jangan mengarang.
 5. Jika perubahan bernilai positif, jangan menyebutnya membaik.

@@ -154,7 +154,7 @@ class WasteSummaryService
             'jumlah_dimasak' => $stats['dimasak'],
             'jumlah_dibuang' => $stats['dibuang'],
             'persen_terpakai' => $stats['terpakai'],
-            'paling_sering_terbuang' => array_map(
+            'kerugian_terbesar' => array_map(
                 fn (array $t): array => ['nama' => $t[0], 'kali' => $t[2], 'rupiah' => $t[3]],
                 $stats['terbanyak'],
             ),
@@ -213,10 +213,12 @@ class WasteSummaryService
             default => 'Pemborosan sama seperti bulan lalu.',
         };
 
-        $top = $stats['terbanyak'][0][0] ?? null;
+        // Diurutkan dari nilai rupiah; tanpa harga sama sekali, urutannya dari berapa kali dibuang.
+        [$top, , , $lossValue] = $stats['terbanyak'][0] ?? [null, null, 0, 0];
+        $topNote = $lossValue > 0 ? "Kerugian terbesar dari {$top}." : "{$top} paling sering terbuang.";
 
         return [
-            'ringkasan' => $top ? "{$headline} {$top} paling sering terbuang." : $headline,
+            'ringkasan' => $top ? "{$headline} {$topNote}" : $headline,
             'saran' => $top ? ["Beli {$top} dalam jumlah lebih sedikit."] : [],
         ];
     }
