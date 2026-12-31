@@ -70,6 +70,11 @@ async function reloadList() {
     const html = await response.text();
     if (root.dataset.listUrl) {
         root.innerHTML = html;
+        const badge = document.querySelector("[data-shopping-badge]");
+        if (badge) {
+            badge.textContent = root.querySelectorAll('[aria-checked="false"]').length;
+            badge.hidden = badge.textContent === "0";
+        }
         return;
     }
     const page = new DOMParser().parseFromString(html, "text/html");
