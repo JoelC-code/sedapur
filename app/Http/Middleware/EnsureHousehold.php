@@ -23,12 +23,13 @@ class EnsureHousehold
         $household = SupabaseSession::household();
         $user = SupabaseSession::user();
 
+        $token = (string) SupabaseSession::accessToken();
+        $userId = (string) ($user['id'] ?? '');
+        $activeId = $household['id'] ?? null;
+        $switched = false;
+
         try {
-            $cached = $this->households->firstFor(
-                (string) SupabaseSession::accessToken(),
-                (string) ($user['id'] ?? ''),
-                $household['id'] ?? null,
-            );
+            $cached = $this->households->firstFor($token, $userId, $activeId);
         } catch (SupabaseException $e) {
             if ($household === null) {
                 throw $e;
@@ -37,14 +38,30 @@ class EnsureHousehold
             $cached = $household;
         }
 
-        if($cached === null) {
+        if($cached === null && $activeId !== null) {
             SupabaseSession::forgetHousehold();
 
-            return redirect()->route('household.setup');
+            $cached = $this->households->firstFor($token, $userId, null);
+            $switched = $cached !== null;
+        }
+
+        if ($cached === null) {
+            SupabaseSession::forgetHousehold();
+
+            $redirect = redirect()->route('household.setup');
+
+            return $activeId !== null
+                ? $redirect->with('status', "Anda telah dikeluarkan dari {$household['name']}")
+                : $redirect;
         }
 
         $cached['fridge_capacity'] ??= HouseholdService::DEFAULT_CAPACITY;
         SupabaseSession::setHousehold($cached);
+
+        if ($switched) {
+            return redirect()->route('dashboard')
+                ->with('status', "Anda telah dikeluarkan dari {$household['name']}");
+        }
 
         View::share('authHousehold', $cached);
 

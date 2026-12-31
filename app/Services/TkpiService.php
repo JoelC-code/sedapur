@@ -22,7 +22,6 @@ class TkpiService
         'susu' => 'susu sapi, segar',
         'ayam' => 'ayam, daging, segar',
         'daging ayam' => 'ayam, daging, segar',
-        'dada ayam' => 'ayam, daging, segar',
         'daging sapi' => 'sapi, daging, lemak sedang, segar',
         'sapi' => 'sapi, daging, lemak sedang, segar',
         'nasi putih' => 'nasi',

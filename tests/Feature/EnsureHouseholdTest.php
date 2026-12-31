@@ -16,7 +16,14 @@ class EnsureHouseholdTest extends TestCase
 
         // Database: user sudah tidak punya rumah.
         $this->mock(HouseholdService::class)
-            ->shouldReceive('firstFor')->once()->andReturn(null);
+            ->shouldReceive('firstFor')
+            ->once()
+            ->with('token', 'user-b', 1)
+            ->andReturn(null)
+            ->shouldReceive('firstFor')
+            ->once()
+            ->with('token', 'user-b', null)
+            ->andReturn(null);
 
         // Session: masih menyimpan rumah lama.
         $this->withSession([
@@ -26,7 +33,39 @@ class EnsureHouseholdTest extends TestCase
             ->get('/_test/household')
             ->assertRedirect(route('household.setup'))
             ->assertSessionMissing('household')
-            ->assertSessionHas('supabase');
+            ->assertSessionHas('supabase')
+            ->assertSessionHas('status', 'Anda telah dikeluarkan dari Rumah lama');
+    }
+
+    public function test_removed_member_is_redirected_to_their_other_household_with_a_message(): void
+    {
+        Route::middleware(['web', EnsureHousehold::class])
+            ->get('/_test/removed-household', fn () => 'old household page');
+
+        $this->mock(HouseholdService::class)
+            ->shouldReceive('firstFor')
+            ->once()
+            ->with('token', 'user-b', 1)
+            ->andReturn(null)
+            ->shouldReceive('firstFor')
+            ->once()
+            ->with('token', 'user-b', null)
+            ->andReturn([
+                'id' => 2,
+                'name' => 'Rumah lain',
+                'invite_code' => null,
+                'role' => 'member',
+                'fridge_capacity' => 50,
+            ]);
+
+        $this->withSession([
+            'supabase' => ['access_token' => 'token', 'user' => ['id' => 'user-b']],
+            'household' => ['id' => 1, 'name' => 'Rumah lama'],
+        ])
+            ->get('/_test/removed-household')
+            ->assertRedirect(route('dashboard'))
+            ->assertSessionHas('household.id', 2)
+            ->assertSessionHas('status', 'Anda telah dikeluarkan dari Rumah lama');
     }
 
     public function test_active_household_is_preserved_when_it_is_not_the_users_first_household(): void
